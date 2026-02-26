@@ -1,0 +1,7 @@
+DROP TABLE IF EXISTS game_chats;
+DROP TABLE IF EXISTS games;
+DROP TABLE IF EXISTS auth_refresh_tokens;
+DROP TABLE IF EXISTS user_ratings;
+DROP TABLE IF EXISTS user_profiles;
+DROP TABLE IF EXISTS users;
+DROP EXTENSION IF EXISTS pgcrypto;
