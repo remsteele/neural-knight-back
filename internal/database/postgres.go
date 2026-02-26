@@ -33,5 +33,13 @@ func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("ping postgres: %w", err)
 	}
 
+	reconcileCtx, reconcileCancel := context.WithTimeout(ctx, 10*time.Second)
+	defer reconcileCancel()
+
+	if err := ReconcileSchema(reconcileCtx, pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("reconcile postgres schema: %w", err)
+	}
+
 	return pool, nil
 }

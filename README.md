@@ -86,7 +86,8 @@ make build
 
 ## Notes
 
-- Initial schema is mounted into postgres via `docker-entrypoint-initdb.d`.
+- Initial schema is mounted into postgres via `docker-entrypoint-initdb.d` for fresh volumes.
+- On API startup, the app runs an idempotent schema reconciliation for migration `000002_matchmaking_and_moves` to patch existing volumes.
 - If you need to regenerate DB code, update files in `sql/queries` then run `make sqlc`.
 - If you update route annotations, regenerate swagger docs with `make swagger`.
 - Browser clients require CORS preflight; configure `CORS_ALLOWED_ORIGINS` for your frontend hosts.
