@@ -109,9 +109,77 @@ func (h *Handler) ListGames(c *gin.Context) {
 	})
 }
 
+// ListMoves godoc
+// @Summary List game moves
+// @Description List validated game moves in chronological order
+// @Tags games
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Game ID"
+// @Success 200 {object} models.SuccessResponse
+// @Failure 403 {object} models.ErrorResponse
+// @Failure 404 {object} models.ErrorResponse
+// @Router /api/v1/games/{id}/moves [get]
+func (h *Handler) ListMoves(c *gin.Context) {
+	userID := middleware.MustUserID(c)
+	gameID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, models.NewAPIError(http.StatusBadRequest, "invalid_game_id", "invalid game id"))
+		return
+	}
+
+	moves, err := h.services.Game.ListMoves(c.Request.Context(), userID, gameID)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+
+	respondData(c, http.StatusOK, gin.H{
+		"items": moves,
+		"count": len(moves),
+	})
+}
+
+// MakeMove godoc
+// @Summary Make a move
+// @Description Submit a move in UCI or SAN format; server validates legality and updates canonical PGN/FEN
+// @Tags games
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Game ID"
+// @Param payload body models.MakeMoveRequest true "Move payload"
+// @Success 200 {object} models.SuccessResponse
+// @Failure 400 {object} models.ErrorResponse
+// @Failure 403 {object} models.ErrorResponse
+// @Failure 409 {object} models.ErrorResponse
+// @Router /api/v1/games/{id}/moves [post]
+func (h *Handler) MakeMove(c *gin.Context) {
+	userID := middleware.MustUserID(c)
+	gameID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, models.NewAPIError(http.StatusBadRequest, "invalid_game_id", "invalid game id"))
+		return
+	}
+
+	var req models.MakeMoveRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, models.NewAPIError(http.StatusBadRequest, "invalid_payload", err.Error()))
+		return
+	}
+
+	response, err := h.services.Game.MakeMove(c.Request.Context(), userID, gameID, req.Move)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+
+	respondData(c, http.StatusOK, response)
+}
+
 // FinishGame godoc
 // @Summary Finish game
-// @Description Mark game as finished, store result and update Elo for both players
+// @Description Mark game as finished using validated game state and update Elo for rated games only
 // @Tags games
 // @Accept json
 // @Produce json

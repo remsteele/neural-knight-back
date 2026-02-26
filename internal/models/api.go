@@ -89,6 +89,7 @@ type CreateGameRequest struct {
 	TimeControl string `json:"time_control" binding:"required,max=30"`
 	OpeningName string `json:"opening_name" binding:"omitempty,max=120"`
 	InitialFEN  string `json:"initial_fen" binding:"omitempty,max=200"`
+	IsRated     *bool  `json:"is_rated,omitempty"`
 }
 
 type FinishGameRequest struct {
@@ -103,6 +104,7 @@ type GameResponse struct {
 	BlackUserID    uuid.UUID `json:"black_user_id"`
 	Status         string    `json:"status"`
 	Result         string    `json:"result"`
+	IsRated        bool      `json:"is_rated"`
 	OpeningName    string    `json:"opening_name"`
 	TimeControl    string    `json:"time_control"`
 	InitialFEN     string    `json:"initial_fen"`
@@ -121,6 +123,58 @@ type GameResponse struct {
 
 type PostChatMessageRequest struct {
 	Message string `json:"message" binding:"required,min=1,max=500"`
+}
+
+const (
+	RatingPreferenceNoRating     = "no_rating"
+	RatingPreferenceSimilar      = "similar_rating"
+	RatingPreferenceDoesntMatter = "doesnt_matter"
+)
+
+type JoinQueueRequest struct {
+	RatingPreference string `json:"rating_preference" binding:"required,oneof=no_rating similar_rating doesnt_matter"`
+	TimeControl      string `json:"time_control" binding:"required,max=30"`
+}
+
+type QueueEntryResponse struct {
+	ID               uuid.UUID `json:"id"`
+	UserID           uuid.UUID `json:"user_id"`
+	RatingPreference string    `json:"rating_preference"`
+	TimeControl      string    `json:"time_control"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+type QueueJoinResponse struct {
+	Status string              `json:"status"`
+	Queue  *QueueEntryResponse `json:"queue,omitempty"`
+	Game   *GameResponse       `json:"game,omitempty"`
+}
+
+type QueueStatusResponse struct {
+	InQueue bool                `json:"in_queue"`
+	Queue   *QueueEntryResponse `json:"queue,omitempty"`
+}
+
+type MakeMoveRequest struct {
+	Move string `json:"move" binding:"required,min=2,max=20"`
+}
+
+type GameMoveResponse struct {
+	ID           uuid.UUID `json:"id"`
+	GameID       uuid.UUID `json:"game_id"`
+	Ply          int32     `json:"ply"`
+	PlayerUserID uuid.UUID `json:"player_user_id"`
+	MoveUCI      string    `json:"move_uci"`
+	MoveSAN      string    `json:"move_san"`
+	FENAfter     string    `json:"fen_after"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+type MakeMoveResponse struct {
+	Game         GameResponse     `json:"game"`
+	Move         GameMoveResponse `json:"move"`
+	AutoFinished bool             `json:"auto_finished"`
 }
 
 type ChatMessageResponse struct {

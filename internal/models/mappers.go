@@ -33,6 +33,7 @@ func ToGameResponse(game db.Game) GameResponse {
 		BlackUserID:    game.BlackUserID,
 		Status:         game.Status,
 		Result:         game.Result,
+		IsRated:        game.IsRated,
 		OpeningName:    game.OpeningName,
 		TimeControl:    game.TimeControl,
 		InitialFEN:     game.InitialFen,
@@ -58,5 +59,29 @@ func ToChatMessageResponse(row db.ListGameChatMessagesRow) ChatMessageResponse {
 		Username:  row.Username,
 		Message:   row.Message,
 		CreatedAt: util.TimeFromPG(row.CreatedAt),
+	}
+}
+
+func ToQueueEntryResponse(entry db.MatchmakingQueueEntry) QueueEntryResponse {
+	return QueueEntryResponse{
+		ID:               entry.ID,
+		UserID:           entry.UserID,
+		RatingPreference: entry.RatingPreference,
+		TimeControl:      entry.TimeControl,
+		CreatedAt:        util.TimeFromPG(entry.CreatedAt),
+		UpdatedAt:        util.TimeFromPG(entry.UpdatedAt),
+	}
+}
+
+func ToGameMoveResponse(move db.GameMove) GameMoveResponse {
+	return GameMoveResponse{
+		ID:           move.ID,
+		GameID:       move.GameID,
+		Ply:          move.Ply,
+		PlayerUserID: move.PlayerUserID,
+		MoveUCI:      move.MoveUci,
+		MoveSAN:      move.MoveSan,
+		FENAfter:     move.FenAfter,
+		CreatedAt:    util.TimeFromPG(move.CreatedAt),
 	}
 }

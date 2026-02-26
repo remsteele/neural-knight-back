@@ -15,8 +15,14 @@ Modular backend API for a chess application using:
 - Session refresh and logout/logout-all
 - User profile management
 - Elo ratings and leaderboard
-- Game creation and history
-- Game finish flow that updates Elo for both players
+- Game creation and history (rated and unrated)
+- Move submission with server-side legal move validation (UCI/SAN)
+- Canonical PGN/FEN tracking and validation using `github.com/notnil/chess`
+- Matchmaking queue with rating preferences:
+  - `no_rating` (casual, no Elo updates)
+  - `similar_rating` (matches within rating gap threshold)
+  - `doesnt_matter`
+- Game finish flow that updates Elo for rated games only
 - Player-only in-game chat
 
 ## Project structure
@@ -26,7 +32,7 @@ Modular backend API for a chess application using:
 - `internal/database`: postgres connection setup
 - `internal/db`: generated `sqlc` code
 - `internal/repository`: transaction/store wrapper
-- `internal/service`: business logic (auth, users, games, chat, elo)
+- `internal/service`: business logic (auth, users, games, chat, queue, elo, move validation)
 - `internal/api/handlers`: HTTP handlers
 - `internal/api/routes`: API route registration
 - `internal/middleware`: JWT auth middleware

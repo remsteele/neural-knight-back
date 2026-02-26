@@ -40,10 +40,19 @@ func Register(router *gin.Engine, h *handlers.Handler, authMiddleware gin.Handle
 				games.POST("", h.CreateGame)
 				games.GET("", h.ListGames)
 				games.GET("/:id", h.GetGame)
+				games.GET("/:id/moves", h.ListMoves)
+				games.POST("/:id/moves", h.MakeMove)
 				games.POST("/:id/finish", h.FinishGame)
 				games.POST("/:id/abort", h.AbortGame)
 				games.GET("/:id/chat", h.ListChatMessages)
 				games.POST("/:id/chat", h.PostChatMessage)
+			}
+
+			queue := protected.Group("/queue")
+			{
+				queue.POST("/join", h.JoinQueue)
+				queue.GET("/status", h.QueueStatus)
+				queue.POST("/leave", h.LeaveQueue)
 			}
 		}
 	}
