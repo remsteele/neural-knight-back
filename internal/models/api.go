@@ -1,0 +1,133 @@
+package models
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type SuccessResponse struct {
+	Data interface{} `json:"data"`
+}
+
+type ErrorResponse struct {
+	Error APIError `json:"error"`
+}
+
+type RegisterRequest struct {
+	Username string `json:"username" binding:"required,min=3,max=40"`
+	Email    string `json:"email" binding:"required,email,max=255"`
+	Password string `json:"password" binding:"required,min=8,max=72"`
+}
+
+type LoginRequest struct {
+	Identifier string `json:"identifier" binding:"required,max=255"`
+	Password   string `json:"password" binding:"required,min=8,max=72"`
+}
+
+type RefreshTokenRequest struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
+type LogoutRequest struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
+type AuthResponse struct {
+	User   UserAccount        `json:"user"`
+	Tokens TokenPairResponse  `json:"tokens"`
+}
+
+type TokenPairResponse struct {
+	TokenType        string `json:"token_type"`
+	AccessToken      string `json:"access_token"`
+	RefreshToken     string `json:"refresh_token"`
+	AccessExpiresIn  int64  `json:"access_expires_in_seconds"`
+	RefreshExpiresIn int64  `json:"refresh_expires_in_seconds"`
+}
+
+type UserAccount struct {
+	ID          uuid.UUID `json:"id"`
+	Username    string    `json:"username"`
+	Email       string    `json:"email"`
+	IsActive    bool      `json:"is_active"`
+	DisplayName string    `json:"display_name"`
+	Bio         string    `json:"bio"`
+	CountryCode string    `json:"country_code"`
+	AvatarURL   string    `json:"avatar_url"`
+	Rating      int32     `json:"rating"`
+	GamesPlayed int32     `json:"games_played"`
+	Wins        int32     `json:"wins"`
+	Losses      int32     `json:"losses"`
+	Draws       int32     `json:"draws"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	LastLoginAt time.Time `json:"last_login_at"`
+}
+
+type LeaderboardEntry struct {
+	Rank        int       `json:"rank"`
+	UserID      uuid.UUID `json:"user_id"`
+	Username    string    `json:"username"`
+	DisplayName string    `json:"display_name"`
+	Rating      int32     `json:"rating"`
+	GamesPlayed int32     `json:"games_played"`
+	Wins        int32     `json:"wins"`
+	Losses      int32     `json:"losses"`
+	Draws       int32     `json:"draws"`
+}
+
+type UpdateMyProfileRequest struct {
+	DisplayName string `json:"display_name" binding:"omitempty,max=80"`
+	Bio         string `json:"bio" binding:"omitempty,max=500"`
+	CountryCode string `json:"country_code" binding:"omitempty,len=2"`
+	AvatarURL   string `json:"avatar_url" binding:"omitempty,url,max=500"`
+}
+
+type CreateGameRequest struct {
+	OpponentID  string `json:"opponent_id" binding:"required,uuid"`
+	TimeControl string `json:"time_control" binding:"required,max=30"`
+	OpeningName string `json:"opening_name" binding:"omitempty,max=120"`
+	InitialFEN  string `json:"initial_fen" binding:"omitempty,max=200"`
+}
+
+type FinishGameRequest struct {
+	Result   string `json:"result" binding:"required,oneof=white_win black_win draw"`
+	FinalFEN string `json:"final_fen" binding:"omitempty,max=200"`
+	PGN      string `json:"pgn" binding:"omitempty,max=20000"`
+}
+
+type GameResponse struct {
+	ID             uuid.UUID `json:"id"`
+	WhiteUserID    uuid.UUID `json:"white_user_id"`
+	BlackUserID    uuid.UUID `json:"black_user_id"`
+	Status         string    `json:"status"`
+	Result         string    `json:"result"`
+	OpeningName    string    `json:"opening_name"`
+	TimeControl    string    `json:"time_control"`
+	InitialFEN     string    `json:"initial_fen"`
+	FinalFEN       string    `json:"final_fen"`
+	PGN            string    `json:"pgn"`
+	WhiteEloBefore int32     `json:"white_elo_before"`
+	BlackEloBefore int32     `json:"black_elo_before"`
+	WhiteEloAfter  int32     `json:"white_elo_after"`
+	BlackEloAfter  int32     `json:"black_elo_after"`
+	WhiteEloDelta  int32     `json:"white_elo_delta"`
+	BlackEloDelta  int32     `json:"black_elo_delta"`
+	CreatedAt      time.Time `json:"created_at"`
+	StartedAt      time.Time `json:"started_at"`
+	EndedAt        time.Time `json:"ended_at"`
+}
+
+type PostChatMessageRequest struct {
+	Message string `json:"message" binding:"required,min=1,max=500"`
+}
+
+type ChatMessageResponse struct {
+	ID        uuid.UUID `json:"id"`
+	GameID    uuid.UUID `json:"game_id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Username  string    `json:"username"`
+	Message   string    `json:"message"`
+	CreatedAt time.Time `json:"created_at"`
+}
