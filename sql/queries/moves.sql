@@ -15,6 +15,13 @@ FROM game_moves
 WHERE game_id = $1
 ORDER BY ply ASC;
 
+-- name: ListGameMovesAfterPly :many
+SELECT *
+FROM game_moves
+WHERE game_id = $1
+  AND ply > $2
+ORDER BY ply ASC;
+
 -- name: GetLastGameMove :one
 SELECT *
 FROM game_moves

@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const abortGame = `-- name: AbortGame :one
@@ -17,7 +18,7 @@ SET status = 'aborted',
     result = 'unknown',
     ended_at = NOW()
 WHERE id = $1
-RETURNING id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated
+RETURNING id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated, white_time_left_ms, black_time_left_ms, increment_ms, turn_started_at
 `
 
 func (q *Queries) AbortGame(ctx context.Context, id uuid.UUID) (Game, error) {
@@ -44,6 +45,10 @@ func (q *Queries) AbortGame(ctx context.Context, id uuid.UUID) (Game, error) {
 		&i.StartedAt,
 		&i.EndedAt,
 		&i.IsRated,
+		&i.WhiteTimeLeftMs,
+		&i.BlackTimeLeftMs,
+		&i.IncrementMs,
+		&i.TurnStartedAt,
 	)
 	return i, err
 }
@@ -61,7 +66,11 @@ INSERT INTO games (
     white_elo_before,
     black_elo_before,
     white_elo_after,
-    black_elo_after
+    black_elo_after,
+    white_time_left_ms,
+    black_time_left_ms,
+    increment_ms,
+    turn_started_at
 ) VALUES (
     $1,
     $2,
@@ -74,20 +83,27 @@ INSERT INTO games (
     $7,
     $8,
     $7,
-    $8
+    $8,
+    $9,
+    $10,
+    $11,
+    NOW()
 )
-RETURNING id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated
+RETURNING id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated, white_time_left_ms, black_time_left_ms, increment_ms, turn_started_at
 `
 
 type CreateGameParams struct {
-	WhiteUserID    uuid.UUID `db:"white_user_id" json:"white_user_id"`
-	BlackUserID    uuid.UUID `db:"black_user_id" json:"black_user_id"`
-	TimeControl    string    `db:"time_control" json:"time_control"`
-	OpeningName    string    `db:"opening_name" json:"opening_name"`
-	InitialFen     string    `db:"initial_fen" json:"initial_fen"`
-	IsRated        bool      `db:"is_rated" json:"is_rated"`
-	WhiteEloBefore int32     `db:"white_elo_before" json:"white_elo_before"`
-	BlackEloBefore int32     `db:"black_elo_before" json:"black_elo_before"`
+	WhiteUserID     uuid.UUID `db:"white_user_id" json:"white_user_id"`
+	BlackUserID     uuid.UUID `db:"black_user_id" json:"black_user_id"`
+	TimeControl     string    `db:"time_control" json:"time_control"`
+	OpeningName     string    `db:"opening_name" json:"opening_name"`
+	InitialFen      string    `db:"initial_fen" json:"initial_fen"`
+	IsRated         bool      `db:"is_rated" json:"is_rated"`
+	WhiteEloBefore  int32     `db:"white_elo_before" json:"white_elo_before"`
+	BlackEloBefore  int32     `db:"black_elo_before" json:"black_elo_before"`
+	WhiteTimeLeftMs int64     `db:"white_time_left_ms" json:"white_time_left_ms"`
+	BlackTimeLeftMs int64     `db:"black_time_left_ms" json:"black_time_left_ms"`
+	IncrementMs     int32     `db:"increment_ms" json:"increment_ms"`
 }
 
 func (q *Queries) CreateGame(ctx context.Context, arg CreateGameParams) (Game, error) {
@@ -100,6 +116,9 @@ func (q *Queries) CreateGame(ctx context.Context, arg CreateGameParams) (Game, e
 		arg.IsRated,
 		arg.WhiteEloBefore,
 		arg.BlackEloBefore,
+		arg.WhiteTimeLeftMs,
+		arg.BlackTimeLeftMs,
+		arg.IncrementMs,
 	)
 	var i Game
 	err := row.Scan(
@@ -123,6 +142,10 @@ func (q *Queries) CreateGame(ctx context.Context, arg CreateGameParams) (Game, e
 		&i.StartedAt,
 		&i.EndedAt,
 		&i.IsRated,
+		&i.WhiteTimeLeftMs,
+		&i.BlackTimeLeftMs,
+		&i.IncrementMs,
+		&i.TurnStartedAt,
 	)
 	return i, err
 }
@@ -137,20 +160,24 @@ SET status = 'finished',
     white_elo_after = $5,
     black_elo_after = $6,
     white_elo_delta = $7,
-    black_elo_delta = $8
+    black_elo_delta = $8,
+    white_time_left_ms = $9,
+    black_time_left_ms = $10
 WHERE id = $1
-RETURNING id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated
+RETURNING id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated, white_time_left_ms, black_time_left_ms, increment_ms, turn_started_at
 `
 
 type FinishGameParams struct {
-	ID            uuid.UUID `db:"id" json:"id"`
-	Result        string    `db:"result" json:"result"`
-	FinalFen      string    `db:"final_fen" json:"final_fen"`
-	Pgn           string    `db:"pgn" json:"pgn"`
-	WhiteEloAfter int32     `db:"white_elo_after" json:"white_elo_after"`
-	BlackEloAfter int32     `db:"black_elo_after" json:"black_elo_after"`
-	WhiteEloDelta int32     `db:"white_elo_delta" json:"white_elo_delta"`
-	BlackEloDelta int32     `db:"black_elo_delta" json:"black_elo_delta"`
+	ID              uuid.UUID `db:"id" json:"id"`
+	Result          string    `db:"result" json:"result"`
+	FinalFen        string    `db:"final_fen" json:"final_fen"`
+	Pgn             string    `db:"pgn" json:"pgn"`
+	WhiteEloAfter   int32     `db:"white_elo_after" json:"white_elo_after"`
+	BlackEloAfter   int32     `db:"black_elo_after" json:"black_elo_after"`
+	WhiteEloDelta   int32     `db:"white_elo_delta" json:"white_elo_delta"`
+	BlackEloDelta   int32     `db:"black_elo_delta" json:"black_elo_delta"`
+	WhiteTimeLeftMs int64     `db:"white_time_left_ms" json:"white_time_left_ms"`
+	BlackTimeLeftMs int64     `db:"black_time_left_ms" json:"black_time_left_ms"`
 }
 
 func (q *Queries) FinishGame(ctx context.Context, arg FinishGameParams) (Game, error) {
@@ -163,6 +190,8 @@ func (q *Queries) FinishGame(ctx context.Context, arg FinishGameParams) (Game, e
 		arg.BlackEloAfter,
 		arg.WhiteEloDelta,
 		arg.BlackEloDelta,
+		arg.WhiteTimeLeftMs,
+		arg.BlackTimeLeftMs,
 	)
 	var i Game
 	err := row.Scan(
@@ -186,12 +215,16 @@ func (q *Queries) FinishGame(ctx context.Context, arg FinishGameParams) (Game, e
 		&i.StartedAt,
 		&i.EndedAt,
 		&i.IsRated,
+		&i.WhiteTimeLeftMs,
+		&i.BlackTimeLeftMs,
+		&i.IncrementMs,
+		&i.TurnStartedAt,
 	)
 	return i, err
 }
 
 const getGameByID = `-- name: GetGameByID :one
-SELECT id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated
+SELECT id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated, white_time_left_ms, black_time_left_ms, increment_ms, turn_started_at
 FROM games
 WHERE id = $1
 LIMIT 1
@@ -221,12 +254,16 @@ func (q *Queries) GetGameByID(ctx context.Context, id uuid.UUID) (Game, error) {
 		&i.StartedAt,
 		&i.EndedAt,
 		&i.IsRated,
+		&i.WhiteTimeLeftMs,
+		&i.BlackTimeLeftMs,
+		&i.IncrementMs,
+		&i.TurnStartedAt,
 	)
 	return i, err
 }
 
 const getGameByIDForUpdate = `-- name: GetGameByIDForUpdate :one
-SELECT id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated
+SELECT id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated, white_time_left_ms, black_time_left_ms, increment_ms, turn_started_at
 FROM games
 WHERE id = $1
 LIMIT 1
@@ -257,12 +294,16 @@ func (q *Queries) GetGameByIDForUpdate(ctx context.Context, id uuid.UUID) (Game,
 		&i.StartedAt,
 		&i.EndedAt,
 		&i.IsRated,
+		&i.WhiteTimeLeftMs,
+		&i.BlackTimeLeftMs,
+		&i.IncrementMs,
+		&i.TurnStartedAt,
 	)
 	return i, err
 }
 
 const getGameHistoryByResult = `-- name: GetGameHistoryByResult :many
-SELECT id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated
+SELECT id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated, white_time_left_ms, black_time_left_ms, increment_ms, turn_started_at
 FROM games
 WHERE (white_user_id = $1 OR black_user_id = $1)
   AND status = 'finished'
@@ -313,6 +354,10 @@ func (q *Queries) GetGameHistoryByResult(ctx context.Context, arg GetGameHistory
 			&i.StartedAt,
 			&i.EndedAt,
 			&i.IsRated,
+			&i.WhiteTimeLeftMs,
+			&i.BlackTimeLeftMs,
+			&i.IncrementMs,
+			&i.TurnStartedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -346,7 +391,7 @@ func (q *Queries) IsGameParticipant(ctx context.Context, arg IsGameParticipantPa
 }
 
 const listActiveGamesForUser = `-- name: ListActiveGamesForUser :many
-SELECT id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated
+SELECT id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated, white_time_left_ms, black_time_left_ms, increment_ms, turn_started_at
 FROM games
 WHERE (white_user_id = $1 OR black_user_id = $1)
   AND status IN ('pending', 'in_progress')
@@ -390,6 +435,10 @@ func (q *Queries) ListActiveGamesForUser(ctx context.Context, arg ListActiveGame
 			&i.StartedAt,
 			&i.EndedAt,
 			&i.IsRated,
+			&i.WhiteTimeLeftMs,
+			&i.BlackTimeLeftMs,
+			&i.IncrementMs,
+			&i.TurnStartedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -402,7 +451,7 @@ func (q *Queries) ListActiveGamesForUser(ctx context.Context, arg ListActiveGame
 }
 
 const listGamesForUser = `-- name: ListGamesForUser :many
-SELECT id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated
+SELECT id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated, white_time_left_ms, black_time_left_ms, increment_ms, turn_started_at
 FROM games
 WHERE white_user_id = $1 OR black_user_id = $1
 ORDER BY created_at DESC
@@ -445,6 +494,10 @@ func (q *Queries) ListGamesForUser(ctx context.Context, arg ListGamesForUserPara
 			&i.StartedAt,
 			&i.EndedAt,
 			&i.IsRated,
+			&i.WhiteTimeLeftMs,
+			&i.BlackTimeLeftMs,
+			&i.IncrementMs,
+			&i.TurnStartedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -461,7 +514,7 @@ UPDATE games
 SET final_fen = $2,
     pgn = $3
 WHERE id = $1
-RETURNING id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated
+RETURNING id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated, white_time_left_ms, black_time_left_ms, increment_ms, turn_started_at
 `
 
 type UpdateGamePositionParams struct {
@@ -494,6 +547,69 @@ func (q *Queries) UpdateGamePosition(ctx context.Context, arg UpdateGamePosition
 		&i.StartedAt,
 		&i.EndedAt,
 		&i.IsRated,
+		&i.WhiteTimeLeftMs,
+		&i.BlackTimeLeftMs,
+		&i.IncrementMs,
+		&i.TurnStartedAt,
+	)
+	return i, err
+}
+
+const updateGamePositionAndClock = `-- name: UpdateGamePositionAndClock :one
+UPDATE games
+SET final_fen = $2,
+    pgn = $3,
+    white_time_left_ms = $4,
+    black_time_left_ms = $5,
+    turn_started_at = $6
+WHERE id = $1
+RETURNING id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated, white_time_left_ms, black_time_left_ms, increment_ms, turn_started_at
+`
+
+type UpdateGamePositionAndClockParams struct {
+	ID              uuid.UUID          `db:"id" json:"id"`
+	FinalFen        string             `db:"final_fen" json:"final_fen"`
+	Pgn             string             `db:"pgn" json:"pgn"`
+	WhiteTimeLeftMs int64              `db:"white_time_left_ms" json:"white_time_left_ms"`
+	BlackTimeLeftMs int64              `db:"black_time_left_ms" json:"black_time_left_ms"`
+	TurnStartedAt   pgtype.Timestamptz `db:"turn_started_at" json:"turn_started_at"`
+}
+
+func (q *Queries) UpdateGamePositionAndClock(ctx context.Context, arg UpdateGamePositionAndClockParams) (Game, error) {
+	row := q.db.QueryRow(ctx, updateGamePositionAndClock,
+		arg.ID,
+		arg.FinalFen,
+		arg.Pgn,
+		arg.WhiteTimeLeftMs,
+		arg.BlackTimeLeftMs,
+		arg.TurnStartedAt,
+	)
+	var i Game
+	err := row.Scan(
+		&i.ID,
+		&i.WhiteUserID,
+		&i.BlackUserID,
+		&i.Status,
+		&i.Result,
+		&i.OpeningName,
+		&i.TimeControl,
+		&i.InitialFen,
+		&i.FinalFen,
+		&i.Pgn,
+		&i.WhiteEloBefore,
+		&i.BlackEloBefore,
+		&i.WhiteEloAfter,
+		&i.BlackEloAfter,
+		&i.WhiteEloDelta,
+		&i.BlackEloDelta,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.IsRated,
+		&i.WhiteTimeLeftMs,
+		&i.BlackTimeLeftMs,
+		&i.IncrementMs,
+		&i.TurnStartedAt,
 	)
 	return i, err
 }

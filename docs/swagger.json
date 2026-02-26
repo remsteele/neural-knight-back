@@ -686,7 +686,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Submit a move in UCI or SAN format; server validates legality and updates canonical PGN/FEN",
+                "description": "Submit a move in UCI or SAN format; server validates legality, enforces turn clocks, and updates canonical PGN/FEN",
                 "consumes": [
                     "application/json"
                 ],
@@ -736,6 +736,164 @@
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/games/{id}/resign": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Resign the active game and award the win to the opponent",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "games"
+                ],
+                "summary": "Resign game",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Game ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.SuccessResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/games/{id}/state": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Get live board metadata and server-calculated remaining clock for each side",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "games"
+                ],
+                "summary": "Get live game state",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Game ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.GameStateSuccessResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/games/{id}/sync": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Long-poll endpoint for incremental moves and live state updates",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "games"
+                ],
+                "summary": "Sync game updates",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Game ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Return moves with ply greater than this value",
+                        "name": "since_ply",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 0,
+                        "description": "Long-poll wait time in milliseconds (0-15000)",
+                        "name": "wait_ms",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.GameSyncSuccessResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/models.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/models.ErrorResponse"
                         }
@@ -1080,6 +1238,186 @@
                         "black_win",
                         "draw"
                     ]
+                }
+            }
+        },
+        "models.GameMoveResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "fen_after": {
+                    "type": "string"
+                },
+                "game_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "move_san": {
+                    "type": "string"
+                },
+                "move_uci": {
+                    "type": "string"
+                },
+                "player_user_id": {
+                    "type": "string"
+                },
+                "ply": {
+                    "type": "integer"
+                }
+            }
+        },
+        "models.GameResponse": {
+            "type": "object",
+            "properties": {
+                "black_elo_after": {
+                    "type": "integer"
+                },
+                "black_elo_before": {
+                    "type": "integer"
+                },
+                "black_elo_delta": {
+                    "type": "integer"
+                },
+                "black_time_left_ms": {
+                    "type": "integer"
+                },
+                "black_user_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "ended_at": {
+                    "type": "string"
+                },
+                "final_fen": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "increment_ms": {
+                    "type": "integer"
+                },
+                "initial_fen": {
+                    "type": "string"
+                },
+                "is_rated": {
+                    "type": "boolean"
+                },
+                "opening_name": {
+                    "type": "string"
+                },
+                "pgn": {
+                    "type": "string"
+                },
+                "result": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "time_control": {
+                    "type": "string"
+                },
+                "turn_started_at": {
+                    "type": "string"
+                },
+                "white_elo_after": {
+                    "type": "integer"
+                },
+                "white_elo_before": {
+                    "type": "integer"
+                },
+                "white_elo_delta": {
+                    "type": "integer"
+                },
+                "white_time_left_ms": {
+                    "type": "integer"
+                },
+                "white_user_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.GameStateResponse": {
+            "type": "object",
+            "properties": {
+                "black_time_left_ms": {
+                    "type": "integer"
+                },
+                "game": {
+                    "$ref": "#/definitions/models.GameResponse"
+                },
+                "is_my_turn": {
+                    "type": "boolean"
+                },
+                "last_move": {
+                    "$ref": "#/definitions/models.GameMoveResponse"
+                },
+                "move_count": {
+                    "type": "integer"
+                },
+                "my_color": {
+                    "type": "string"
+                },
+                "server_now": {
+                    "type": "string"
+                },
+                "timeout_by": {
+                    "type": "string"
+                },
+                "turn": {
+                    "type": "string"
+                },
+                "white_time_left_ms": {
+                    "type": "integer"
+                }
+            }
+        },
+        "models.GameStateSuccessResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/models.GameStateResponse"
+                }
+            }
+        },
+        "models.GameSyncResponse": {
+            "type": "object",
+            "properties": {
+                "has_updates": {
+                    "type": "boolean"
+                },
+                "latest_ply": {
+                    "type": "integer"
+                },
+                "moves": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.GameMoveResponse"
+                    }
+                },
+                "since_ply": {
+                    "type": "integer"
+                },
+                "state": {
+                    "$ref": "#/definitions/models.GameStateResponse"
+                }
+            }
+        },
+        "models.GameSyncSuccessResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/models.GameSyncResponse"
                 }
             }
         },

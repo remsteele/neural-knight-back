@@ -11,7 +11,11 @@ INSERT INTO games (
     white_elo_before,
     black_elo_before,
     white_elo_after,
-    black_elo_after
+    black_elo_after,
+    white_time_left_ms,
+    black_time_left_ms,
+    increment_ms,
+    turn_started_at
 ) VALUES (
     $1,
     $2,
@@ -24,7 +28,11 @@ INSERT INTO games (
     $7,
     $8,
     $7,
-    $8
+    $8,
+    $9,
+    $10,
+    $11,
+    NOW()
 )
 RETURNING *;
 
@@ -63,6 +71,16 @@ SET final_fen = $2,
 WHERE id = $1
 RETURNING *;
 
+-- name: UpdateGamePositionAndClock :one
+UPDATE games
+SET final_fen = $2,
+    pgn = $3,
+    white_time_left_ms = $4,
+    black_time_left_ms = $5,
+    turn_started_at = $6
+WHERE id = $1
+RETURNING *;
+
 -- name: FinishGame :one
 UPDATE games
 SET status = 'finished',
@@ -73,7 +91,9 @@ SET status = 'finished',
     white_elo_after = $5,
     black_elo_after = $6,
     white_elo_delta = $7,
-    black_elo_delta = $8
+    black_elo_delta = $8,
+    white_time_left_ms = $9,
+    black_time_left_ms = $10
 WHERE id = $1
 RETURNING *;
 

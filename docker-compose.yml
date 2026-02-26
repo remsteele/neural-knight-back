@@ -18,6 +18,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./migrations/000001_init.up.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
       - ./migrations/000002_matchmaking_and_moves.up.sql:/docker-entrypoint-initdb.d/002_matchmaking_and_moves.sql:ro
+      - ./migrations/000003_game_clocks.up.sql:/docker-entrypoint-initdb.d/003_game_clocks.sql:ro
 
   api:
     build:

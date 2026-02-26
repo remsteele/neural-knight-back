@@ -20,26 +20,30 @@ type AuthRefreshToken struct {
 }
 
 type Game struct {
-	ID             uuid.UUID          `db:"id" json:"id"`
-	WhiteUserID    uuid.UUID          `db:"white_user_id" json:"white_user_id"`
-	BlackUserID    uuid.UUID          `db:"black_user_id" json:"black_user_id"`
-	Status         string             `db:"status" json:"status"`
-	Result         string             `db:"result" json:"result"`
-	OpeningName    string             `db:"opening_name" json:"opening_name"`
-	TimeControl    string             `db:"time_control" json:"time_control"`
-	InitialFen     string             `db:"initial_fen" json:"initial_fen"`
-	FinalFen       string             `db:"final_fen" json:"final_fen"`
-	Pgn            string             `db:"pgn" json:"pgn"`
-	WhiteEloBefore int32              `db:"white_elo_before" json:"white_elo_before"`
-	BlackEloBefore int32              `db:"black_elo_before" json:"black_elo_before"`
-	WhiteEloAfter  int32              `db:"white_elo_after" json:"white_elo_after"`
-	BlackEloAfter  int32              `db:"black_elo_after" json:"black_elo_after"`
-	WhiteEloDelta  int32              `db:"white_elo_delta" json:"white_elo_delta"`
-	BlackEloDelta  int32              `db:"black_elo_delta" json:"black_elo_delta"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	StartedAt      pgtype.Timestamptz `db:"started_at" json:"started_at"`
-	EndedAt        pgtype.Timestamptz `db:"ended_at" json:"ended_at"`
-	IsRated        bool               `db:"is_rated" json:"is_rated"`
+	ID              uuid.UUID          `db:"id" json:"id"`
+	WhiteUserID     uuid.UUID          `db:"white_user_id" json:"white_user_id"`
+	BlackUserID     uuid.UUID          `db:"black_user_id" json:"black_user_id"`
+	Status          string             `db:"status" json:"status"`
+	Result          string             `db:"result" json:"result"`
+	OpeningName     string             `db:"opening_name" json:"opening_name"`
+	TimeControl     string             `db:"time_control" json:"time_control"`
+	InitialFen      string             `db:"initial_fen" json:"initial_fen"`
+	FinalFen        string             `db:"final_fen" json:"final_fen"`
+	Pgn             string             `db:"pgn" json:"pgn"`
+	WhiteEloBefore  int32              `db:"white_elo_before" json:"white_elo_before"`
+	BlackEloBefore  int32              `db:"black_elo_before" json:"black_elo_before"`
+	WhiteEloAfter   int32              `db:"white_elo_after" json:"white_elo_after"`
+	BlackEloAfter   int32              `db:"black_elo_after" json:"black_elo_after"`
+	WhiteEloDelta   int32              `db:"white_elo_delta" json:"white_elo_delta"`
+	BlackEloDelta   int32              `db:"black_elo_delta" json:"black_elo_delta"`
+	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	StartedAt       pgtype.Timestamptz `db:"started_at" json:"started_at"`
+	EndedAt         pgtype.Timestamptz `db:"ended_at" json:"ended_at"`
+	IsRated         bool               `db:"is_rated" json:"is_rated"`
+	WhiteTimeLeftMs int64              `db:"white_time_left_ms" json:"white_time_left_ms"`
+	BlackTimeLeftMs int64              `db:"black_time_left_ms" json:"black_time_left_ms"`
+	IncrementMs     int32              `db:"increment_ms" json:"increment_ms"`
+	TurnStartedAt   pgtype.Timestamptz `db:"turn_started_at" json:"turn_started_at"`
 }
 
 type GameChat struct {

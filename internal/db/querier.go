@@ -39,12 +39,14 @@ type Querier interface {
 	ListActiveGamesForUser(ctx context.Context, arg ListActiveGamesForUserParams) ([]Game, error)
 	ListGameChatMessages(ctx context.Context, arg ListGameChatMessagesParams) ([]ListGameChatMessagesRow, error)
 	ListGameMoves(ctx context.Context, gameID uuid.UUID) ([]GameMove, error)
+	ListGameMovesAfterPly(ctx context.Context, arg ListGameMovesAfterPlyParams) ([]GameMove, error)
 	ListGamesForUser(ctx context.Context, arg ListGamesForUserParams) ([]Game, error)
 	ListLeaderboard(ctx context.Context, arg ListLeaderboardParams) ([]ListLeaderboardRow, error)
 	ListQueueCandidatesByTimeControlForUpdate(ctx context.Context, arg ListQueueCandidatesByTimeControlForUpdateParams) ([]ListQueueCandidatesByTimeControlForUpdateRow, error)
 	RevokeAllRefreshTokensForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeRefreshTokenByID(ctx context.Context, tokenID uuid.UUID) error
 	UpdateGamePosition(ctx context.Context, arg UpdateGamePositionParams) (Game, error)
+	UpdateGamePositionAndClock(ctx context.Context, arg UpdateGamePositionAndClockParams) (Game, error)
 	UpdateUserLastLogin(ctx context.Context, id uuid.UUID) error
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (UserProfile, error)
 	UpdateUserRating(ctx context.Context, arg UpdateUserRatingParams) (UserRating, error)

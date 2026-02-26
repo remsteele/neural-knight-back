@@ -99,26 +99,51 @@ type FinishGameRequest struct {
 }
 
 type GameResponse struct {
-	ID             uuid.UUID `json:"id"`
-	WhiteUserID    uuid.UUID `json:"white_user_id"`
-	BlackUserID    uuid.UUID `json:"black_user_id"`
-	Status         string    `json:"status"`
-	Result         string    `json:"result"`
-	IsRated        bool      `json:"is_rated"`
-	OpeningName    string    `json:"opening_name"`
-	TimeControl    string    `json:"time_control"`
-	InitialFEN     string    `json:"initial_fen"`
-	FinalFEN       string    `json:"final_fen"`
-	PGN            string    `json:"pgn"`
-	WhiteEloBefore int32     `json:"white_elo_before"`
-	BlackEloBefore int32     `json:"black_elo_before"`
-	WhiteEloAfter  int32     `json:"white_elo_after"`
-	BlackEloAfter  int32     `json:"black_elo_after"`
-	WhiteEloDelta  int32     `json:"white_elo_delta"`
-	BlackEloDelta  int32     `json:"black_elo_delta"`
-	CreatedAt      time.Time `json:"created_at"`
-	StartedAt      time.Time `json:"started_at"`
-	EndedAt        time.Time `json:"ended_at"`
+	ID              uuid.UUID `json:"id"`
+	WhiteUserID     uuid.UUID `json:"white_user_id"`
+	BlackUserID     uuid.UUID `json:"black_user_id"`
+	Status          string    `json:"status"`
+	Result          string    `json:"result"`
+	IsRated         bool      `json:"is_rated"`
+	OpeningName     string    `json:"opening_name"`
+	TimeControl     string    `json:"time_control"`
+	InitialFEN      string    `json:"initial_fen"`
+	FinalFEN        string    `json:"final_fen"`
+	PGN             string    `json:"pgn"`
+	WhiteEloBefore  int32     `json:"white_elo_before"`
+	BlackEloBefore  int32     `json:"black_elo_before"`
+	WhiteEloAfter   int32     `json:"white_elo_after"`
+	BlackEloAfter   int32     `json:"black_elo_after"`
+	WhiteEloDelta   int32     `json:"white_elo_delta"`
+	BlackEloDelta   int32     `json:"black_elo_delta"`
+	WhiteTimeLeftMs int64     `json:"white_time_left_ms"`
+	BlackTimeLeftMs int64     `json:"black_time_left_ms"`
+	IncrementMs     int32     `json:"increment_ms"`
+	TurnStartedAt   time.Time `json:"turn_started_at"`
+	CreatedAt       time.Time `json:"created_at"`
+	StartedAt       time.Time `json:"started_at"`
+	EndedAt         time.Time `json:"ended_at"`
+}
+
+type GameStateResponse struct {
+	Game            GameResponse      `json:"game"`
+	MoveCount       int32             `json:"move_count"`
+	LastMove        *GameMoveResponse `json:"last_move,omitempty"`
+	Turn            string            `json:"turn"`
+	MyColor         string            `json:"my_color"`
+	IsMyTurn        bool              `json:"is_my_turn"`
+	WhiteTimeLeftMs int64             `json:"white_time_left_ms"`
+	BlackTimeLeftMs int64             `json:"black_time_left_ms"`
+	ServerNow       time.Time         `json:"server_now"`
+	TimeoutBy       string            `json:"timeout_by,omitempty"`
+}
+
+type GameSyncResponse struct {
+	State      GameStateResponse  `json:"state"`
+	SincePly   int32              `json:"since_ply"`
+	LatestPly  int32              `json:"latest_ply"`
+	HasUpdates bool               `json:"has_updates"`
+	Moves      []GameMoveResponse `json:"moves"`
 }
 
 type PostChatMessageRequest struct {
@@ -175,6 +200,14 @@ type MakeMoveResponse struct {
 	Game         GameResponse     `json:"game"`
 	Move         GameMoveResponse `json:"move"`
 	AutoFinished bool             `json:"auto_finished"`
+}
+
+type GameStateSuccessResponse struct {
+	Data GameStateResponse `json:"data"`
+}
+
+type GameSyncSuccessResponse struct {
+	Data GameSyncResponse `json:"data"`
 }
 
 type ChatMessageResponse struct {

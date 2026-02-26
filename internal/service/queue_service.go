@@ -27,14 +27,18 @@ func NewQueueService(store *repository.Store) *QueueService {
 
 func (s *QueueService) JoinQueue(ctx context.Context, requesterID uuid.UUID, req models.JoinQueueRequest) (models.QueueJoinResponse, error) {
 	ratingPreference := strings.TrimSpace(req.RatingPreference)
-	timeControl := strings.TrimSpace(req.TimeControl)
+	clockSpec, err := ParseTimeControl(req.TimeControl)
+	if err != nil {
+		return models.QueueJoinResponse{}, models.NewAPIError(http.StatusBadRequest, "invalid_time_control", err.Error())
+	}
+	timeControl := clockSpec.Canonical
 
 	var (
 		queueEntry  db.MatchmakingQueueEntry
 		createdGame *db.Game
 	)
 
-	err := s.store.ExecTx(ctx, func(qtx *db.Queries) error {
+	err = s.store.ExecTx(ctx, func(qtx *db.Queries) error {
 		activeGames, err := qtx.ListActiveGamesForUser(ctx, db.ListActiveGamesForUserParams{
 			WhiteUserID: requesterID,
 			Limit:       1,
@@ -99,14 +103,17 @@ func (s *QueueService) JoinQueue(ctx context.Context, requesterID uuid.UUID, req
 			}
 
 			game, err := qtx.CreateGame(ctx, db.CreateGameParams{
-				WhiteUserID:    whiteUserID,
-				BlackUserID:    blackUserID,
-				TimeControl:    timeControl,
-				OpeningName:    "",
-				InitialFen:     "startpos",
-				IsRated:        isRated,
-				WhiteEloBefore: whiteEloBefore,
-				BlackEloBefore: blackEloBefore,
+				WhiteUserID:     whiteUserID,
+				BlackUserID:     blackUserID,
+				TimeControl:     timeControl,
+				OpeningName:     "",
+				InitialFen:      "startpos",
+				IsRated:         isRated,
+				WhiteEloBefore:  whiteEloBefore,
+				BlackEloBefore:  blackEloBefore,
+				WhiteTimeLeftMs: clockSpec.BaseMs,
+				BlackTimeLeftMs: clockSpec.BaseMs,
+				IncrementMs:     clockSpec.IncrementMs,
 			})
 			if err != nil {
 				return fmt.Errorf("create matched game: %w", err)

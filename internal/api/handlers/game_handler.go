@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -68,6 +69,85 @@ func (h *Handler) GetGame(c *gin.Context) {
 	}
 
 	respondData(c, http.StatusOK, game)
+}
+
+// GetGameState godoc
+// @Summary Get live game state
+// @Description Get live board metadata and server-calculated remaining clock for each side
+// @Tags games
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Game ID"
+// @Success 200 {object} models.GameStateSuccessResponse
+// @Failure 403 {object} models.ErrorResponse
+// @Failure 404 {object} models.ErrorResponse
+// @Router /api/v1/games/{id}/state [get]
+func (h *Handler) GetGameState(c *gin.Context) {
+	userID := middleware.MustUserID(c)
+	gameID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, models.NewAPIError(http.StatusBadRequest, "invalid_game_id", "invalid game id"))
+		return
+	}
+
+	state, err := h.services.Game.GetGameState(c.Request.Context(), userID, gameID)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+
+	respondData(c, http.StatusOK, state)
+}
+
+// SyncGame godoc
+// @Summary Sync game updates
+// @Description Long-poll endpoint for incremental moves and live state updates
+// @Tags games
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Game ID"
+// @Param since_ply query int false "Return moves with ply greater than this value" default(0)
+// @Param wait_ms query int false "Long-poll wait time in milliseconds (0-15000)" default(0)
+// @Success 200 {object} models.GameSyncSuccessResponse
+// @Failure 400 {object} models.ErrorResponse
+// @Failure 403 {object} models.ErrorResponse
+// @Failure 404 {object} models.ErrorResponse
+// @Router /api/v1/games/{id}/sync [get]
+func (h *Handler) SyncGame(c *gin.Context) {
+	userID := middleware.MustUserID(c)
+	gameID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, models.NewAPIError(http.StatusBadRequest, "invalid_game_id", "invalid game id"))
+		return
+	}
+
+	sincePly := int32(0)
+	if rawSince := strings.TrimSpace(c.Query("since_ply")); rawSince != "" {
+		parsed, err := strconv.Atoi(rawSince)
+		if err != nil {
+			respondError(c, models.NewAPIError(http.StatusBadRequest, "invalid_since_ply", "since_ply must be an integer"))
+			return
+		}
+		sincePly = int32(parsed)
+	}
+
+	waitMs := 0
+	if rawWait := strings.TrimSpace(c.Query("wait_ms")); rawWait != "" {
+		parsed, err := strconv.Atoi(rawWait)
+		if err != nil {
+			respondError(c, models.NewAPIError(http.StatusBadRequest, "invalid_wait_ms", "wait_ms must be an integer"))
+			return
+		}
+		waitMs = parsed
+	}
+
+	response, err := h.services.Game.SyncGame(c.Request.Context(), userID, gameID, sincePly, waitMs)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+
+	respondData(c, http.StatusOK, response)
 }
 
 // ListGames godoc
@@ -142,7 +222,7 @@ func (h *Handler) ListMoves(c *gin.Context) {
 
 // MakeMove godoc
 // @Summary Make a move
-// @Description Submit a move in UCI or SAN format; server validates legality and updates canonical PGN/FEN
+// @Description Submit a move in UCI or SAN format; server validates legality, enforces turn clocks, and updates canonical PGN/FEN
 // @Tags games
 // @Accept json
 // @Produce json
@@ -206,6 +286,34 @@ func (h *Handler) FinishGame(c *gin.Context) {
 	}
 
 	game, err := h.services.Game.FinishGame(c.Request.Context(), userID, gameID, req)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+
+	respondData(c, http.StatusOK, game)
+}
+
+// ResignGame godoc
+// @Summary Resign game
+// @Description Resign the active game and award the win to the opponent
+// @Tags games
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Game ID"
+// @Success 200 {object} models.SuccessResponse
+// @Failure 403 {object} models.ErrorResponse
+// @Failure 409 {object} models.ErrorResponse
+// @Router /api/v1/games/{id}/resign [post]
+func (h *Handler) ResignGame(c *gin.Context) {
+	userID := middleware.MustUserID(c)
+	gameID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		respondError(c, models.NewAPIError(http.StatusBadRequest, "invalid_game_id", "invalid game id"))
+		return
+	}
+
+	game, err := h.services.Game.ResignGame(c.Request.Context(), userID, gameID)
 	if err != nil {
 		respondError(c, err)
 		return

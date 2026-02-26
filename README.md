@@ -17,7 +17,12 @@ Modular backend API for a chess application using:
 - Elo ratings and leaderboard
 - Game creation and history (rated and unrated)
 - Move submission with server-side legal move validation (UCI/SAN)
+- Server-side chess clocks with per-turn time deduction + increment
 - Canonical PGN/FEN tracking and validation using `github.com/notnil/chess`
+- Realtime-friendly game endpoints:
+  - `GET /api/v1/games/{id}/state`
+  - `GET /api/v1/games/{id}/sync?since_ply=...&wait_ms=...` (long polling)
+  - `POST /api/v1/games/{id}/resign`
 - Matchmaking queue with rating preferences:
   - `no_rating` (casual, no Elo updates)
   - `similar_rating` (matches within rating gap threshold)
@@ -87,7 +92,7 @@ make build
 ## Notes
 
 - Initial schema is mounted into postgres via `docker-entrypoint-initdb.d` for fresh volumes.
-- On API startup, the app runs an idempotent schema reconciliation for migration `000002_matchmaking_and_moves` to patch existing volumes.
+- On API startup, the app runs idempotent schema reconciliation for migrations `000002_matchmaking_and_moves` and `000003_game_clocks` to patch existing volumes.
 - If you need to regenerate DB code, update files in `sql/queries` then run `make sqlc`.
 - If you update route annotations, regenerate swagger docs with `make swagger`.
 - Browser clients require CORS preflight; configure `CORS_ALLOWED_ORIGINS` for your frontend hosts.

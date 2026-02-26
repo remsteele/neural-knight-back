@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -14,6 +15,11 @@ import (
 	"github.com/remington/neural-knight-back/internal/db"
 	"github.com/remington/neural-knight-back/internal/models"
 	"github.com/remington/neural-knight-back/internal/repository"
+	"github.com/remington/neural-knight-back/internal/util"
+)
+
+const (
+	maxGameSyncWaitMs = 15000
 )
 
 type GameService struct {
@@ -42,6 +48,11 @@ func (s *GameService) CreateGame(ctx context.Context, requesterID uuid.UUID, req
 		return models.GameResponse{}, models.NewAPIError(http.StatusBadRequest, "invalid_initial_fen", err.Error())
 	}
 
+	timeControl, err := ParseTimeControl(req.TimeControl)
+	if err != nil {
+		return models.GameResponse{}, models.NewAPIError(http.StatusBadRequest, "invalid_time_control", err.Error())
+	}
+
 	isRated := true
 	if req.IsRated != nil {
 		isRated = *req.IsRated
@@ -66,14 +77,17 @@ func (s *GameService) CreateGame(ctx context.Context, requesterID uuid.UUID, req
 	}
 
 	game, err := queries.CreateGame(ctx, db.CreateGameParams{
-		WhiteUserID:    requesterID,
-		BlackUserID:    opponentID,
-		TimeControl:    strings.TrimSpace(req.TimeControl),
-		OpeningName:    strings.TrimSpace(req.OpeningName),
-		InitialFen:     initialFEN,
-		IsRated:        isRated,
-		WhiteEloBefore: requesterRating.Rating,
-		BlackEloBefore: opponentRating.Rating,
+		WhiteUserID:     requesterID,
+		BlackUserID:     opponentID,
+		TimeControl:     timeControl.Canonical,
+		OpeningName:     strings.TrimSpace(req.OpeningName),
+		InitialFen:      initialFEN,
+		IsRated:         isRated,
+		WhiteEloBefore:  requesterRating.Rating,
+		BlackEloBefore:  opponentRating.Rating,
+		WhiteTimeLeftMs: timeControl.BaseMs,
+		BlackTimeLeftMs: timeControl.BaseMs,
+		IncrementMs:     timeControl.IncrementMs,
 	})
 	if err != nil {
 		return models.GameResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_create_failed", "failed to create game")
@@ -83,7 +97,8 @@ func (s *GameService) CreateGame(ctx context.Context, requesterID uuid.UUID, req
 }
 
 func (s *GameService) GetGame(ctx context.Context, requesterID, gameID uuid.UUID) (models.GameResponse, error) {
-	game, err := s.store.Queries().GetGameByID(ctx, gameID)
+	queries := s.store.Queries()
+	game, err := queries.GetGameByID(ctx, gameID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return models.GameResponse{}, models.NewAPIError(http.StatusNotFound, "game_not_found", "game not found")
@@ -91,11 +106,91 @@ func (s *GameService) GetGame(ctx context.Context, requesterID, gameID uuid.UUID
 		return models.GameResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_load_failed", "failed to load game")
 	}
 
-	if game.WhiteUserID != requesterID && game.BlackUserID != requesterID {
-		return models.GameResponse{}, models.NewAPIError(http.StatusForbidden, "not_a_participant", "only participants can access this game")
+	if err := ensureGameParticipant(game, requesterID); err != nil {
+		return models.GameResponse{}, err
 	}
 
-	return models.ToGameResponse(game), nil
+	moves, err := queries.ListGameMoves(ctx, gameID)
+	if err != nil {
+		return models.GameResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_load_failed", "failed to load game moves")
+	}
+
+	state, err := s.buildGameState(game, requesterID, moves, time.Now().UTC())
+	if err != nil {
+		var apiErr *models.APIError
+		if errors.As(err, &apiErr) {
+			return models.GameResponse{}, apiErr
+		}
+		return models.GameResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_state_failed", "failed to build game state")
+	}
+
+	return state.Game, nil
+}
+
+func (s *GameService) GetGameState(ctx context.Context, requesterID, gameID uuid.UUID) (models.GameStateResponse, error) {
+	queries := s.store.Queries()
+	game, err := queries.GetGameByID(ctx, gameID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.GameStateResponse{}, models.NewAPIError(http.StatusNotFound, "game_not_found", "game not found")
+		}
+		return models.GameStateResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_load_failed", "failed to load game")
+	}
+
+	if err := ensureGameParticipant(game, requesterID); err != nil {
+		return models.GameStateResponse{}, err
+	}
+
+	moves, err := queries.ListGameMoves(ctx, gameID)
+	if err != nil {
+		return models.GameStateResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_load_failed", "failed to load game moves")
+	}
+
+	state, err := s.buildGameState(game, requesterID, moves, time.Now().UTC())
+	if err != nil {
+		var apiErr *models.APIError
+		if errors.As(err, &apiErr) {
+			return models.GameStateResponse{}, apiErr
+		}
+		return models.GameStateResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_state_failed", "failed to build game state")
+	}
+
+	return state, nil
+}
+
+func (s *GameService) SyncGame(ctx context.Context, requesterID, gameID uuid.UUID, sincePly int32, waitMs int) (models.GameSyncResponse, error) {
+	if sincePly < 0 {
+		return models.GameSyncResponse{}, models.NewAPIError(http.StatusBadRequest, "invalid_since_ply", "since_ply cannot be negative")
+	}
+	if waitMs < 0 || waitMs > maxGameSyncWaitMs {
+		return models.GameSyncResponse{}, models.NewAPIError(http.StatusBadRequest, "invalid_wait_ms", fmt.Sprintf("wait_ms must be between 0 and %d", maxGameSyncWaitMs))
+	}
+
+	deadline := time.Now().UTC().Add(time.Duration(waitMs) * time.Millisecond)
+
+	for {
+		state, moveUpdates, latestPly, err := s.loadGameSyncSnapshot(ctx, requesterID, gameID, sincePly)
+		if err != nil {
+			return models.GameSyncResponse{}, err
+		}
+
+		hasUpdates := latestPly > sincePly || !isActiveGameStatus(state.Game.Status) || state.TimeoutBy != ""
+		if hasUpdates || waitMs == 0 || time.Now().UTC().After(deadline) {
+			return models.GameSyncResponse{
+				State:      state,
+				SincePly:   sincePly,
+				LatestPly:  latestPly,
+				HasUpdates: hasUpdates,
+				Moves:      moveUpdates,
+			}, nil
+		}
+
+		select {
+		case <-ctx.Done():
+			return models.GameSyncResponse{}, models.NewAPIError(http.StatusRequestTimeout, "sync_cancelled", "sync request was cancelled")
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
 }
 
 func (s *GameService) ListGames(ctx context.Context, requesterID uuid.UUID, limit, offset int32, status, result string) ([]models.GameResponse, error) {
@@ -154,8 +249,8 @@ func (s *GameService) ListMoves(ctx context.Context, requesterID, gameID uuid.UU
 		return nil, models.NewAPIError(http.StatusInternalServerError, "game_load_failed", "failed to load game")
 	}
 
-	if game.WhiteUserID != requesterID && game.BlackUserID != requesterID {
-		return nil, models.NewAPIError(http.StatusForbidden, "not_a_participant", "only participants can view moves")
+	if err := ensureGameParticipant(game, requesterID); err != nil {
+		return nil, err
 	}
 
 	moves, err := queries.ListGameMoves(ctx, gameID)
@@ -186,10 +281,10 @@ func (s *GameService) MakeMove(ctx context.Context, requesterID, gameID uuid.UUI
 			return fmt.Errorf("get game: %w", err)
 		}
 
-		if game.WhiteUserID != requesterID && game.BlackUserID != requesterID {
-			return models.NewAPIError(http.StatusForbidden, "not_a_participant", "only participants can make moves")
+		if err := ensureGameParticipant(game, requesterID); err != nil {
+			return err
 		}
-		if game.Status != "in_progress" && game.Status != "pending" {
+		if !isActiveGameStatus(game.Status) {
 			return models.NewAPIError(http.StatusConflict, "invalid_game_state", "game is not active")
 		}
 
@@ -203,17 +298,49 @@ func (s *GameService) MakeMove(ctx context.Context, requesterID, gameID uuid.UUI
 			return models.NewAPIError(http.StatusInternalServerError, "game_state_corrupt", "stored game state is invalid")
 		}
 
+		turn := engineGame.Position().Turn()
 		expectedPlayerID := game.WhiteUserID
-		if engineGame.Position().Turn() == chess.Black {
+		if turn == chess.Black {
 			expectedPlayerID = game.BlackUserID
 		}
 		if expectedPlayerID != requesterID {
 			return models.NewAPIError(http.StatusConflict, "wrong_turn", "it is not your turn")
 		}
 
+		now := time.Now().UTC()
+		whiteTimeLeft, blackTimeLeft, timeoutBy := currentClockState(game, turn, now)
+		if timeoutBy != "" {
+			result, err := timeoutResult(timeoutBy)
+			if err != nil {
+				return err
+			}
+
+			updatedGame, err = s.finishGameTx(
+				ctx,
+				qtx,
+				game,
+				result,
+				engineGame.Position().String(),
+				strings.TrimSpace(engineGame.String()),
+				whiteTimeLeft,
+				blackTimeLeft,
+			)
+			if err != nil {
+				return err
+			}
+			autoFinished = true
+			return models.NewAPIError(http.StatusConflict, "time_expired", "your clock has expired")
+		}
+
 		appliedMove, err := s.validator.ApplyMove(engineGame, rawMove)
 		if err != nil {
 			return models.NewAPIError(http.StatusBadRequest, "invalid_move", err.Error())
+		}
+
+		if turn == chess.White {
+			whiteTimeLeft += int64(game.IncrementMs)
+		} else {
+			blackTimeLeft += int64(game.IncrementMs)
 		}
 
 		moveRow, err = qtx.CreateGameMove(ctx, db.CreateGameMoveParams{
@@ -234,7 +361,7 @@ func (s *GameService) MakeMove(ctx context.Context, requesterID, gameID uuid.UUI
 				return models.NewAPIError(http.StatusInternalServerError, "invalid_outcome", "game ended with unsupported outcome")
 			}
 
-			updatedGame, err = s.finishGameTx(ctx, qtx, game, result, appliedMove.FEN, appliedMove.PGN)
+			updatedGame, err = s.finishGameTx(ctx, qtx, game, result, appliedMove.FEN, appliedMove.PGN, whiteTimeLeft, blackTimeLeft)
 			if err != nil {
 				return err
 			}
@@ -242,13 +369,16 @@ func (s *GameService) MakeMove(ctx context.Context, requesterID, gameID uuid.UUI
 			return nil
 		}
 
-		updatedGame, err = qtx.UpdateGamePosition(ctx, db.UpdateGamePositionParams{
-			ID:       game.ID,
-			FinalFen: appliedMove.FEN,
-			Pgn:      appliedMove.PGN,
+		updatedGame, err = qtx.UpdateGamePositionAndClock(ctx, db.UpdateGamePositionAndClockParams{
+			ID:              game.ID,
+			FinalFen:        appliedMove.FEN,
+			Pgn:             appliedMove.PGN,
+			WhiteTimeLeftMs: whiteTimeLeft,
+			BlackTimeLeftMs: blackTimeLeft,
+			TurnStartedAt:   toPGTimestamptz(now),
 		})
 		if err != nil {
-			return fmt.Errorf("update game position: %w", err)
+			return fmt.Errorf("update game position and clock: %w", err)
 		}
 
 		return nil
@@ -280,10 +410,10 @@ func (s *GameService) FinishGame(ctx context.Context, requesterID, gameID uuid.U
 			return fmt.Errorf("get game: %w", err)
 		}
 
-		if game.WhiteUserID != requesterID && game.BlackUserID != requesterID {
-			return models.NewAPIError(http.StatusForbidden, "not_a_participant", "only participants can finish this game")
+		if err := ensureGameParticipant(game, requesterID); err != nil {
+			return err
 		}
-		if game.Status != "in_progress" && game.Status != "pending" {
+		if !isActiveGameStatus(game.Status) {
 			return models.NewAPIError(http.StatusConflict, "invalid_game_state", "game is already finished")
 		}
 
@@ -321,7 +451,18 @@ func (s *GameService) FinishGame(ctx context.Context, requesterID, gameID uuid.U
 			}
 		}
 
-		finishedGame, err = s.finishGameTx(ctx, qtx, game, req.Result, calculatedFEN, calculatedPGN)
+		whiteTimeLeft, blackTimeLeft, timeoutBy := currentClockState(game, engineGame.Position().Turn(), time.Now().UTC())
+		if timeoutBy != "" {
+			forcedResult, err := timeoutResult(timeoutBy)
+			if err != nil {
+				return err
+			}
+			if req.Result != forcedResult {
+				return models.NewAPIError(http.StatusBadRequest, "result_mismatch", "provided result does not match timeout outcome")
+			}
+		}
+
+		finishedGame, err = s.finishGameTx(ctx, qtx, game, req.Result, calculatedFEN, calculatedPGN, whiteTimeLeft, blackTimeLeft)
 		if err != nil {
 			return err
 		}
@@ -339,6 +480,69 @@ func (s *GameService) FinishGame(ctx context.Context, requesterID, gameID uuid.U
 	return models.ToGameResponse(finishedGame), nil
 }
 
+func (s *GameService) ResignGame(ctx context.Context, requesterID, gameID uuid.UUID) (models.GameResponse, error) {
+	var finishedGame db.Game
+
+	err := s.store.ExecTx(ctx, func(qtx *db.Queries) error {
+		game, err := qtx.GetGameByIDForUpdate(ctx, gameID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return models.NewAPIError(http.StatusNotFound, "game_not_found", "game not found")
+			}
+			return fmt.Errorf("get game: %w", err)
+		}
+
+		if err := ensureGameParticipant(game, requesterID); err != nil {
+			return err
+		}
+		if !isActiveGameStatus(game.Status) {
+			return models.NewAPIError(http.StatusConflict, "invalid_game_state", "game is not active")
+		}
+
+		storedMoves, err := qtx.ListGameMoves(ctx, gameID)
+		if err != nil {
+			return fmt.Errorf("list game moves: %w", err)
+		}
+
+		engineGame, err := s.validator.RebuildGame(game.InitialFen, storedMoves)
+		if err != nil {
+			return models.NewAPIError(http.StatusInternalServerError, "game_state_corrupt", "stored game state is invalid")
+		}
+
+		whiteTimeLeft, blackTimeLeft, _ := currentClockState(game, engineGame.Position().Turn(), time.Now().UTC())
+
+		result := "white_win"
+		if requesterID == game.WhiteUserID {
+			result = "black_win"
+		}
+
+		finishedGame, err = s.finishGameTx(
+			ctx,
+			qtx,
+			game,
+			result,
+			engineGame.Position().String(),
+			strings.TrimSpace(engineGame.String()),
+			whiteTimeLeft,
+			blackTimeLeft,
+		)
+		if err != nil {
+			return err
+		}
+
+		return nil
+	})
+	if err != nil {
+		var apiErr *models.APIError
+		if errors.As(err, &apiErr) {
+			return models.GameResponse{}, apiErr
+		}
+		return models.GameResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_resign_failed", "failed to resign game")
+	}
+
+	return models.ToGameResponse(finishedGame), nil
+}
+
 func (s *GameService) AbortGame(ctx context.Context, requesterID, gameID uuid.UUID) (models.GameResponse, error) {
 	var abortedGame db.Game
 	err := s.store.ExecTx(ctx, func(qtx *db.Queries) error {
@@ -349,8 +553,8 @@ func (s *GameService) AbortGame(ctx context.Context, requesterID, gameID uuid.UU
 			}
 			return fmt.Errorf("get game: %w", err)
 		}
-		if game.WhiteUserID != requesterID && game.BlackUserID != requesterID {
-			return models.NewAPIError(http.StatusForbidden, "not_a_participant", "only participants can abort this game")
+		if err := ensureGameParticipant(game, requesterID); err != nil {
+			return err
 		}
 		if game.Status == "finished" {
 			return models.NewAPIError(http.StatusConflict, "invalid_game_state", "cannot abort a finished game")
@@ -373,7 +577,177 @@ func (s *GameService) AbortGame(ctx context.Context, requesterID, gameID uuid.UU
 	return models.ToGameResponse(abortedGame), nil
 }
 
-func (s *GameService) finishGameTx(ctx context.Context, qtx *db.Queries, game db.Game, result, finalFEN, pgn string) (db.Game, error) {
+func (s *GameService) loadGameSyncSnapshot(ctx context.Context, requesterID, gameID uuid.UUID, sincePly int32) (models.GameStateResponse, []models.GameMoveResponse, int32, error) {
+	queries := s.store.Queries()
+	game, err := queries.GetGameByID(ctx, gameID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.GameStateResponse{}, nil, 0, models.NewAPIError(http.StatusNotFound, "game_not_found", "game not found")
+		}
+		return models.GameStateResponse{}, nil, 0, models.NewAPIError(http.StatusInternalServerError, "game_load_failed", "failed to load game")
+	}
+
+	if err := ensureGameParticipant(game, requesterID); err != nil {
+		return models.GameStateResponse{}, nil, 0, err
+	}
+
+	moves, err := queries.ListGameMoves(ctx, gameID)
+	if err != nil {
+		return models.GameStateResponse{}, nil, 0, models.NewAPIError(http.StatusInternalServerError, "game_load_failed", "failed to load game moves")
+	}
+
+	state, err := s.buildGameState(game, requesterID, moves, time.Now().UTC())
+	if err != nil {
+		var apiErr *models.APIError
+		if errors.As(err, &apiErr) {
+			return models.GameStateResponse{}, nil, 0, apiErr
+		}
+		return models.GameStateResponse{}, nil, 0, models.NewAPIError(http.StatusInternalServerError, "game_state_failed", "failed to build game state")
+	}
+
+	latestPly := int32(len(moves))
+	moveUpdates := make([]models.GameMoveResponse, 0)
+	for _, move := range moves {
+		if move.Ply <= sincePly {
+			continue
+		}
+		moveUpdates = append(moveUpdates, models.ToGameMoveResponse(move))
+	}
+
+	return state, moveUpdates, latestPly, nil
+}
+
+func (s *GameService) buildGameState(game db.Game, requesterID uuid.UUID, moves []db.GameMove, now time.Time) (models.GameStateResponse, error) {
+	engineGame, err := s.validator.RebuildGame(game.InitialFen, moves)
+	if err != nil {
+		return models.GameStateResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_state_corrupt", "stored game state is invalid")
+	}
+
+	turn := engineGame.Position().Turn()
+	whiteTimeLeft, blackTimeLeft, timeoutBy := currentClockState(game, turn, now)
+
+	responseGame := models.ToGameResponse(game)
+	responseGame.WhiteTimeLeftMs = whiteTimeLeft
+	responseGame.BlackTimeLeftMs = blackTimeLeft
+
+	myColor := "black"
+	if requesterID == game.WhiteUserID {
+		myColor = "white"
+	}
+
+	isMyTurn := false
+	if isActiveGameStatus(game.Status) && timeoutBy == "" {
+		if turn == chess.White {
+			isMyTurn = myColor == "white"
+		} else {
+			isMyTurn = myColor == "black"
+		}
+	}
+
+	var lastMove *models.GameMoveResponse
+	if len(moves) > 0 {
+		lm := models.ToGameMoveResponse(moves[len(moves)-1])
+		lastMove = &lm
+	}
+
+	return models.GameStateResponse{
+		Game:            responseGame,
+		MoveCount:       int32(len(moves)),
+		LastMove:        lastMove,
+		Turn:            colorName(turn),
+		MyColor:         myColor,
+		IsMyTurn:        isMyTurn,
+		WhiteTimeLeftMs: whiteTimeLeft,
+		BlackTimeLeftMs: blackTimeLeft,
+		ServerNow:       now,
+		TimeoutBy:       timeoutBy,
+	}, nil
+}
+
+func currentClockState(game db.Game, turn chess.Color, now time.Time) (whiteTimeLeft int64, blackTimeLeft int64, timeoutBy string) {
+	whiteTimeLeft = game.WhiteTimeLeftMs
+	blackTimeLeft = game.BlackTimeLeftMs
+
+	if !isActiveGameStatus(game.Status) {
+		return whiteTimeLeft, blackTimeLeft, ""
+	}
+
+	turnStartedAt := util.TimeFromPG(game.TurnStartedAt)
+	if turnStartedAt.IsZero() {
+		turnStartedAt = util.TimeFromPG(game.StartedAt)
+	}
+	if turnStartedAt.IsZero() {
+		turnStartedAt = now
+	}
+
+	elapsedMs := now.Sub(turnStartedAt).Milliseconds()
+	if elapsedMs < 0 {
+		elapsedMs = 0
+	}
+
+	if turn == chess.White {
+		whiteTimeLeft -= elapsedMs
+		if whiteTimeLeft <= 0 {
+			whiteTimeLeft = 0
+			timeoutBy = "white"
+		}
+	} else {
+		blackTimeLeft -= elapsedMs
+		if blackTimeLeft <= 0 {
+			blackTimeLeft = 0
+			timeoutBy = "black"
+		}
+	}
+
+	if whiteTimeLeft < 0 {
+		whiteTimeLeft = 0
+	}
+	if blackTimeLeft < 0 {
+		blackTimeLeft = 0
+	}
+
+	return whiteTimeLeft, blackTimeLeft, timeoutBy
+}
+
+func ensureGameParticipant(game db.Game, requesterID uuid.UUID) error {
+	if game.WhiteUserID != requesterID && game.BlackUserID != requesterID {
+		return models.NewAPIError(http.StatusForbidden, "not_a_participant", "only participants can access this game")
+	}
+	return nil
+}
+
+func isActiveGameStatus(status string) bool {
+	return status == "in_progress" || status == "pending"
+}
+
+func colorName(turn chess.Color) string {
+	if turn == chess.Black {
+		return "black"
+	}
+	return "white"
+}
+
+func timeoutResult(timeoutBy string) (string, error) {
+	switch timeoutBy {
+	case "white":
+		return "black_win", nil
+	case "black":
+		return "white_win", nil
+	default:
+		return "", models.NewAPIError(http.StatusInternalServerError, "invalid_timeout", "invalid timeout side")
+	}
+}
+
+func (s *GameService) finishGameTx(
+	ctx context.Context,
+	qtx *db.Queries,
+	game db.Game,
+	result,
+	finalFEN,
+	pgn string,
+	whiteTimeLeft,
+	blackTimeLeft int64,
+) (db.Game, error) {
 	whiteRating, err := qtx.GetUserRating(ctx, game.WhiteUserID)
 	if err != nil {
 		return db.Game{}, fmt.Errorf("get white rating: %w", err)
@@ -396,14 +770,16 @@ func (s *GameService) finishGameTx(ctx context.Context, qtx *db.Queries, game db
 	}
 
 	finishedGame, err := qtx.FinishGame(ctx, db.FinishGameParams{
-		ID:            game.ID,
-		Result:        result,
-		FinalFen:      finalFEN,
-		Pgn:           pgn,
-		WhiteEloAfter: newWhite,
-		BlackEloAfter: newBlack,
-		WhiteEloDelta: deltaWhite,
-		BlackEloDelta: deltaBlack,
+		ID:              game.ID,
+		Result:          result,
+		FinalFen:        finalFEN,
+		Pgn:             pgn,
+		WhiteEloAfter:   newWhite,
+		BlackEloAfter:   newBlack,
+		WhiteEloDelta:   deltaWhite,
+		BlackEloDelta:   deltaBlack,
+		WhiteTimeLeftMs: whiteTimeLeft,
+		BlackTimeLeftMs: blackTimeLeft,
 	})
 	if err != nil {
 		return db.Game{}, fmt.Errorf("finish game: %w", err)

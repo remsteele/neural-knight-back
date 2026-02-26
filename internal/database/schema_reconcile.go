@@ -10,6 +10,14 @@ import (
 var startupSchemaReconcileStatements = []string{
 	`ALTER TABLE games
 	    ADD COLUMN IF NOT EXISTS is_rated BOOLEAN NOT NULL DEFAULT TRUE`,
+	`ALTER TABLE games
+	    ADD COLUMN IF NOT EXISTS white_time_left_ms BIGINT NOT NULL DEFAULT 600000`,
+	`ALTER TABLE games
+	    ADD COLUMN IF NOT EXISTS black_time_left_ms BIGINT NOT NULL DEFAULT 600000`,
+	`ALTER TABLE games
+	    ADD COLUMN IF NOT EXISTS increment_ms INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE games
+	    ADD COLUMN IF NOT EXISTS turn_started_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
 	`CREATE TABLE IF NOT EXISTS game_moves (
 	    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 	    game_id UUID NOT NULL REFERENCES games(id) ON DELETE CASCADE,

@@ -114,3 +114,45 @@ func (q *Queries) ListGameMoves(ctx context.Context, gameID uuid.UUID) ([]GameMo
 	}
 	return items, nil
 }
+
+const listGameMovesAfterPly = `-- name: ListGameMovesAfterPly :many
+SELECT id, game_id, ply, player_user_id, move_uci, move_san, fen_after, created_at
+FROM game_moves
+WHERE game_id = $1
+  AND ply > $2
+ORDER BY ply ASC
+`
+
+type ListGameMovesAfterPlyParams struct {
+	GameID uuid.UUID `db:"game_id" json:"game_id"`
+	Ply    int32     `db:"ply" json:"ply"`
+}
+
+func (q *Queries) ListGameMovesAfterPly(ctx context.Context, arg ListGameMovesAfterPlyParams) ([]GameMove, error) {
+	rows, err := q.db.Query(ctx, listGameMovesAfterPly, arg.GameID, arg.Ply)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GameMove{}
+	for rows.Next() {
+		var i GameMove
+		if err := rows.Scan(
+			&i.ID,
+			&i.GameID,
+			&i.Ply,
+			&i.PlayerUserID,
+			&i.MoveUci,
+			&i.MoveSan,
+			&i.FenAfter,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
