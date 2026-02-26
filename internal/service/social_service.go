@@ -856,11 +856,22 @@ func (s *SocialService) createChallenge(ctx context.Context, userID, opponentID 
 			return fmt.Errorf("expire pending challenges: %w", err)
 		}
 
-		if _, err := qtx.GetPendingOutgoingChallenge(ctx, db.GetPendingOutgoingChallengeParams{
+		if existingChallenge, err := qtx.GetPendingOutgoingChallenge(ctx, db.GetPendingOutgoingChallengeParams{
 			ChallengerID: userID,
 			ChallengeeID: opponentID,
 		}); err == nil {
-			return models.NewAPIError(http.StatusConflict, "challenge_pending", "you already have a pending challenge for this user")
+			challengerSnapshot, err := loadSocialUserTx(ctx, qtx, existingChallenge.ChallengerID)
+			if err != nil {
+				return err
+			}
+			challengeeSnapshot, err := loadSocialUserTx(ctx, qtx, existingChallenge.ChallengeeID)
+			if err != nil {
+				return err
+			}
+
+			// Treat duplicate "challenge friend" clicks as idempotent.
+			response = buildChallengeResponse(existingChallenge, challengerSnapshot, challengeeSnapshot)
+			return nil
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("check existing pending challenge: %w", err)
 		}
