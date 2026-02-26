@@ -6,7 +6,7 @@ import (
 	"github.com/remington/neural-knight-back/internal/api/handlers"
 )
 
-func Register(router *gin.Engine, h *handlers.Handler, authMiddleware gin.HandlerFunc) {
+func Register(router *gin.Engine, h *handlers.Handler, authMiddleware gin.HandlerFunc, presenceMiddleware gin.HandlerFunc) {
 	router.GET("/health", h.Health)
 
 	v1 := router.Group("/api/v1")
@@ -19,7 +19,7 @@ func Register(router *gin.Engine, h *handlers.Handler, authMiddleware gin.Handle
 		}
 
 		protected := v1.Group("/")
-		protected.Use(authMiddleware)
+		protected.Use(authMiddleware, presenceMiddleware)
 		{
 			authProtected := protected.Group("/auth")
 			{
@@ -47,6 +47,7 @@ func Register(router *gin.Engine, h *handlers.Handler, authMiddleware gin.Handle
 				games.POST("/:id/finish", h.FinishGame)
 				games.POST("/:id/resign", h.ResignGame)
 				games.POST("/:id/abort", h.AbortGame)
+				games.POST("/:id/rematch", h.RequestRematch)
 				games.GET("/:id/chat", h.ListChatMessages)
 				games.POST("/:id/chat", h.PostChatMessage)
 			}
@@ -56,6 +57,33 @@ func Register(router *gin.Engine, h *handlers.Handler, authMiddleware gin.Handle
 				queue.POST("/join", h.JoinQueue)
 				queue.GET("/status", h.QueueStatus)
 				queue.POST("/leave", h.LeaveQueue)
+			}
+
+			friends := protected.Group("/friends")
+			{
+				friends.GET("", h.ListFriends)
+				friends.GET("/overview", h.FriendsOverview)
+				friends.GET("/requests", h.ListFriendRequests)
+				friends.POST("/requests", h.SendFriendRequest)
+				friends.POST("/requests/:id/accept", h.AcceptFriendRequest)
+				friends.POST("/requests/:id/decline", h.DeclineFriendRequest)
+				friends.DELETE("/:id", h.RemoveFriend)
+			}
+
+			challenges := protected.Group("/challenges")
+			{
+				challenges.GET("", h.ListChallenges)
+				challenges.POST("", h.CreateChallenge)
+				challenges.POST("/:id/accept", h.AcceptChallenge)
+				challenges.POST("/:id/decline", h.DeclineChallenge)
+				challenges.POST("/:id/cancel", h.CancelChallenge)
+			}
+
+			notifications := protected.Group("/notifications")
+			{
+				notifications.GET("", h.ListNotifications)
+				notifications.POST("/read-all", h.MarkAllNotificationsRead)
+				notifications.POST("/:id/read", h.MarkNotificationRead)
 			}
 		}
 	}

@@ -19,6 +19,23 @@ type AuthRefreshToken struct {
 	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
+type FriendRequest struct {
+	ID          uuid.UUID          `db:"id" json:"id"`
+	RequesterID uuid.UUID          `db:"requester_id" json:"requester_id"`
+	ReceiverID  uuid.UUID          `db:"receiver_id" json:"receiver_id"`
+	Status      string             `db:"status" json:"status"`
+	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	RespondedAt pgtype.Timestamptz `db:"responded_at" json:"responded_at"`
+}
+
+type Friendship struct {
+	ID        uuid.UUID          `db:"id" json:"id"`
+	UserAID   uuid.UUID          `db:"user_a_id" json:"user_a_id"`
+	UserBID   uuid.UUID          `db:"user_b_id" json:"user_b_id"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
 type Game struct {
 	ID              uuid.UUID          `db:"id" json:"id"`
 	WhiteUserID     uuid.UUID          `db:"white_user_id" json:"white_user_id"`
@@ -44,6 +61,22 @@ type Game struct {
 	BlackTimeLeftMs int64              `db:"black_time_left_ms" json:"black_time_left_ms"`
 	IncrementMs     int32              `db:"increment_ms" json:"increment_ms"`
 	TurnStartedAt   pgtype.Timestamptz `db:"turn_started_at" json:"turn_started_at"`
+}
+
+type GameChallenge struct {
+	ID           uuid.UUID          `db:"id" json:"id"`
+	ChallengerID uuid.UUID          `db:"challenger_id" json:"challenger_id"`
+	ChallengeeID uuid.UUID          `db:"challengee_id" json:"challengee_id"`
+	Status       string             `db:"status" json:"status"`
+	TimeControl  string             `db:"time_control" json:"time_control"`
+	OpeningName  string             `db:"opening_name" json:"opening_name"`
+	InitialFen   string             `db:"initial_fen" json:"initial_fen"`
+	IsRated      bool               `db:"is_rated" json:"is_rated"`
+	SourceGameID pgtype.UUID        `db:"source_game_id" json:"source_game_id"`
+	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
+	RespondedAt  pgtype.Timestamptz `db:"responded_at" json:"responded_at"`
+	ExpiresAt    pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
 }
 
 type GameChat struct {
@@ -74,6 +107,21 @@ type MatchmakingQueueEntry struct {
 	UpdatedAt        pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
+type Notification struct {
+	ID              uuid.UUID          `db:"id" json:"id"`
+	UserID          uuid.UUID          `db:"user_id" json:"user_id"`
+	ActorUserID     pgtype.UUID        `db:"actor_user_id" json:"actor_user_id"`
+	Kind            string             `db:"kind" json:"kind"`
+	Title           string             `db:"title" json:"title"`
+	Message         string             `db:"message" json:"message"`
+	FriendRequestID pgtype.UUID        `db:"friend_request_id" json:"friend_request_id"`
+	ChallengeID     pgtype.UUID        `db:"challenge_id" json:"challenge_id"`
+	GameID          pgtype.UUID        `db:"game_id" json:"game_id"`
+	IsRead          bool               `db:"is_read" json:"is_read"`
+	CreatedAt       pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	ReadAt          pgtype.Timestamptz `db:"read_at" json:"read_at"`
+}
+
 type User struct {
 	ID           uuid.UUID          `db:"id" json:"id"`
 	Username     string             `db:"username" json:"username"`
@@ -83,6 +131,12 @@ type User struct {
 	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt    pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 	LastLoginAt  pgtype.Timestamptz `db:"last_login_at" json:"last_login_at"`
+}
+
+type UserPresence struct {
+	UserID     uuid.UUID          `db:"user_id" json:"user_id"`
+	LastSeenAt pgtype.Timestamptz `db:"last_seen_at" json:"last_seen_at"`
+	UpdatedAt  pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type UserProfile struct {

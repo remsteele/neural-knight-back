@@ -85,6 +85,126 @@ type UpdateMyProfileRequest struct {
 	AvatarURL   string `json:"avatar_url" binding:"omitempty,url,max=500"`
 }
 
+type SocialUserResponse struct {
+	UserID      uuid.UUID `json:"user_id"`
+	Username    string    `json:"username"`
+	DisplayName string    `json:"display_name"`
+	AvatarURL   string    `json:"avatar_url"`
+	Rating      int32     `json:"rating"`
+	IsOnline    bool      `json:"is_online"`
+	LastSeenAt  time.Time `json:"last_seen_at"`
+}
+
+type SendFriendRequestRequest struct {
+	Username string `json:"username" binding:"required,min=3,max=40"`
+}
+
+type FriendRequestResponse struct {
+	ID          uuid.UUID          `json:"id"`
+	Status      string             `json:"status"`
+	Requester   SocialUserResponse `json:"requester"`
+	Receiver    SocialUserResponse `json:"receiver"`
+	CreatedAt   time.Time          `json:"created_at"`
+	UpdatedAt   time.Time          `json:"updated_at"`
+	RespondedAt time.Time          `json:"responded_at"`
+}
+
+type FriendResponse struct {
+	FriendshipID uuid.UUID          `json:"friendship_id"`
+	Friend       SocialUserResponse `json:"friend"`
+	ConnectedAt  time.Time          `json:"connected_at"`
+}
+
+type CreateChallengeRequest struct {
+	OpponentID   string `json:"opponent_id" binding:"required,uuid"`
+	TimeControl  string `json:"time_control" binding:"omitempty,max=30"`
+	OpeningName  string `json:"opening_name" binding:"omitempty,max=120"`
+	InitialFEN   string `json:"initial_fen" binding:"omitempty,max=200"`
+	IsRated      *bool  `json:"is_rated,omitempty"`
+	SourceGameID string `json:"source_game_id" binding:"omitempty,uuid"`
+}
+
+type CreateRematchRequest struct {
+	TimeControl string `json:"time_control" binding:"omitempty,max=30"`
+	IsRated     *bool  `json:"is_rated,omitempty"`
+}
+
+type ChallengeResponse struct {
+	ID           uuid.UUID          `json:"id"`
+	Status       string             `json:"status"`
+	TimeControl  string             `json:"time_control"`
+	OpeningName  string             `json:"opening_name"`
+	InitialFEN   string             `json:"initial_fen"`
+	IsRated      bool               `json:"is_rated"`
+	SourceGameID uuid.UUID          `json:"source_game_id"`
+	CreatedAt    time.Time          `json:"created_at"`
+	UpdatedAt    time.Time          `json:"updated_at"`
+	RespondedAt  time.Time          `json:"responded_at"`
+	ExpiresAt    time.Time          `json:"expires_at"`
+	Challenger   SocialUserResponse `json:"challenger"`
+	Challengee   SocialUserResponse `json:"challengee"`
+}
+
+type NotificationResponse struct {
+	ID              uuid.UUID           `json:"id"`
+	Kind            string              `json:"kind"`
+	Title           string              `json:"title"`
+	Message         string              `json:"message"`
+	Actor           *SocialUserResponse `json:"actor,omitempty"`
+	FriendRequestID uuid.UUID           `json:"friend_request_id"`
+	ChallengeID     uuid.UUID           `json:"challenge_id"`
+	GameID          uuid.UUID           `json:"game_id"`
+	IsRead          bool                `json:"is_read"`
+	CreatedAt       time.Time           `json:"created_at"`
+	ReadAt          time.Time           `json:"read_at"`
+}
+
+type NotificationsResponse struct {
+	Items       []NotificationResponse `json:"items"`
+	Limit       int32                  `json:"limit"`
+	Offset      int32                  `json:"offset"`
+	UnreadCount int64                  `json:"unread_count"`
+}
+
+type SocialOverviewResponse struct {
+	Friends             []FriendResponse        `json:"friends"`
+	IncomingRequests    []FriendRequestResponse `json:"incoming_requests"`
+	OutgoingRequests    []FriendRequestResponse `json:"outgoing_requests"`
+	IncomingChallenges  []ChallengeResponse     `json:"incoming_challenges"`
+	OutgoingChallenges  []ChallengeResponse     `json:"outgoing_challenges"`
+	UnreadNotifications int64                   `json:"unread_notifications"`
+}
+
+type FriendRequestsResponse struct {
+	Incoming []FriendRequestResponse `json:"incoming"`
+	Outgoing []FriendRequestResponse `json:"outgoing"`
+	Limit    int32                   `json:"limit"`
+	Offset   int32                   `json:"offset"`
+}
+
+type ChallengeListResponse struct {
+	Incoming []ChallengeResponse `json:"incoming"`
+	Outgoing []ChallengeResponse `json:"outgoing"`
+	Limit    int32               `json:"limit"`
+	Offset   int32               `json:"offset"`
+}
+
+type ChallengeActionResponse struct {
+	Challenge ChallengeResponse `json:"challenge"`
+	Game      *GameResponse     `json:"game,omitempty"`
+}
+
+const (
+	NotificationKindFriendRequest         = "friend_request"
+	NotificationKindFriendRequestAccepted = "friend_request_accepted"
+	NotificationKindFriendRequestDeclined = "friend_request_declined"
+	NotificationKindChallengeReceived     = "challenge_received"
+	NotificationKindChallengeAccepted     = "challenge_accepted"
+	NotificationKindChallengeDeclined     = "challenge_declined"
+	NotificationKindRematchReceived       = "rematch_received"
+	NotificationKindRematchAccepted       = "rematch_accepted"
+)
+
 type CreateGameRequest struct {
 	OpponentID  string `json:"opponent_id" binding:"required,uuid"`
 	TimeControl string `json:"time_control" binding:"required,max=30"`
@@ -165,6 +285,19 @@ const (
 	RatingPreferenceNoRating     = "no_rating"
 	RatingPreferenceSimilar      = "similar_rating"
 	RatingPreferenceDoesntMatter = "doesnt_matter"
+)
+
+const (
+	FriendRequestStatusPending  = "pending"
+	FriendRequestStatusAccepted = "accepted"
+	FriendRequestStatusDeclined = "declined"
+	FriendRequestStatusCanceled = "canceled"
+
+	ChallengeStatusPending  = "pending"
+	ChallengeStatusAccepted = "accepted"
+	ChallengeStatusDeclined = "declined"
+	ChallengeStatusCanceled = "canceled"
+	ChallengeStatusExpired  = "expired"
 )
 
 type JoinQueueRequest struct {

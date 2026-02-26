@@ -12,24 +12,38 @@ import (
 
 type Querier interface {
 	AbortGame(ctx context.Context, id uuid.UUID) (Game, error)
+	CountUnreadNotifications(ctx context.Context, userID uuid.UUID) (int64, error)
+	CreateFriendRequest(ctx context.Context, arg CreateFriendRequestParams) (FriendRequest, error)
+	CreateFriendship(ctx context.Context, arg CreateFriendshipParams) (Friendship, error)
 	CreateGame(ctx context.Context, arg CreateGameParams) (Game, error)
+	CreateGameChallenge(ctx context.Context, arg CreateGameChallengeParams) (GameChallenge, error)
 	CreateGameChatMessage(ctx context.Context, arg CreateGameChatMessageParams) (GameChat, error)
 	CreateGameMove(ctx context.Context, arg CreateGameMoveParams) (GameMove, error)
+	CreateNotification(ctx context.Context, arg CreateNotificationParams) (Notification, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (AuthRefreshToken, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateUserProfile(ctx context.Context, arg CreateUserProfileParams) (UserProfile, error)
 	CreateUserRating(ctx context.Context, userID uuid.UUID) (UserRating, error)
 	DeleteExpiredRefreshTokens(ctx context.Context) error
+	DeleteFriendshipByUsers(ctx context.Context, arg DeleteFriendshipByUsersParams) error
 	DeleteQueueEntryByID(ctx context.Context, id uuid.UUID) error
 	DeleteQueueEntryByUser(ctx context.Context, userID uuid.UUID) error
+	ExpirePendingGameChallenges(ctx context.Context) error
 	FinishGame(ctx context.Context, arg FinishGameParams) (Game, error)
+	GetFriendRequestByIDForUpdate(ctx context.Context, id uuid.UUID) (FriendRequest, error)
+	GetFriendshipByUsers(ctx context.Context, arg GetFriendshipByUsersParams) (Friendship, error)
 	GetGameByID(ctx context.Context, id uuid.UUID) (Game, error)
 	GetGameByIDForUpdate(ctx context.Context, id uuid.UUID) (Game, error)
+	GetGameChallengeByID(ctx context.Context, id uuid.UUID) (GameChallenge, error)
+	GetGameChallengeByIDForUpdate(ctx context.Context, id uuid.UUID) (GameChallenge, error)
 	GetGameHistoryByResult(ctx context.Context, arg GetGameHistoryByResultParams) ([]Game, error)
 	GetLastGameMove(ctx context.Context, gameID uuid.UUID) (GameMove, error)
+	GetPendingFriendRequestBetweenUsers(ctx context.Context, arg GetPendingFriendRequestBetweenUsersParams) (FriendRequest, error)
+	GetPendingOutgoingChallenge(ctx context.Context, arg GetPendingOutgoingChallengeParams) (GameChallenge, error)
 	GetQueueEntryByUser(ctx context.Context, userID uuid.UUID) (MatchmakingQueueEntry, error)
 	GetQueueEntryByUserForUpdate(ctx context.Context, userID uuid.UUID) (MatchmakingQueueEntry, error)
 	GetRefreshTokenByID(ctx context.Context, tokenID uuid.UUID) (AuthRefreshToken, error)
+	GetSocialUserByID(ctx context.Context, id uuid.UUID) (GetSocialUserByIDRow, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
 	GetUserByUsername(ctx context.Context, username string) (User, error)
@@ -37,20 +51,31 @@ type Querier interface {
 	GetUserRating(ctx context.Context, userID uuid.UUID) (UserRating, error)
 	IsGameParticipant(ctx context.Context, arg IsGameParticipantParams) (bool, error)
 	ListActiveGamesForUser(ctx context.Context, arg ListActiveGamesForUserParams) ([]Game, error)
+	ListFriendsForUser(ctx context.Context, userAID uuid.UUID) ([]ListFriendsForUserRow, error)
 	ListGameChatMessages(ctx context.Context, arg ListGameChatMessagesParams) ([]ListGameChatMessagesRow, error)
 	ListGameMoves(ctx context.Context, gameID uuid.UUID) ([]GameMove, error)
 	ListGameMovesAfterPly(ctx context.Context, arg ListGameMovesAfterPlyParams) ([]GameMove, error)
 	ListGamesForUser(ctx context.Context, arg ListGamesForUserParams) ([]Game, error)
+	ListIncomingFriendRequests(ctx context.Context, arg ListIncomingFriendRequestsParams) ([]ListIncomingFriendRequestsRow, error)
+	ListIncomingGameChallenges(ctx context.Context, arg ListIncomingGameChallengesParams) ([]ListIncomingGameChallengesRow, error)
 	ListLeaderboard(ctx context.Context, arg ListLeaderboardParams) ([]ListLeaderboardRow, error)
+	ListNotificationsForUser(ctx context.Context, arg ListNotificationsForUserParams) ([]ListNotificationsForUserRow, error)
+	ListOutgoingFriendRequests(ctx context.Context, arg ListOutgoingFriendRequestsParams) ([]ListOutgoingFriendRequestsRow, error)
+	ListOutgoingGameChallenges(ctx context.Context, arg ListOutgoingGameChallengesParams) ([]ListOutgoingGameChallengesRow, error)
 	ListQueueCandidatesByTimeControlForUpdate(ctx context.Context, arg ListQueueCandidatesByTimeControlForUpdateParams) ([]ListQueueCandidatesByTimeControlForUpdateRow, error)
+	MarkAllNotificationsRead(ctx context.Context, userID uuid.UUID) error
+	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (Notification, error)
 	RevokeAllRefreshTokensForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeRefreshTokenByID(ctx context.Context, tokenID uuid.UUID) error
+	UpdateFriendRequestStatus(ctx context.Context, arg UpdateFriendRequestStatusParams) (FriendRequest, error)
+	UpdateGameChallengeStatus(ctx context.Context, arg UpdateGameChallengeStatusParams) (GameChallenge, error)
 	UpdateGamePosition(ctx context.Context, arg UpdateGamePositionParams) (Game, error)
 	UpdateGamePositionAndClock(ctx context.Context, arg UpdateGamePositionAndClockParams) (Game, error)
 	UpdateUserLastLogin(ctx context.Context, id uuid.UUID) error
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (UserProfile, error)
 	UpdateUserRating(ctx context.Context, arg UpdateUserRatingParams) (UserRating, error)
 	UpsertQueueEntry(ctx context.Context, arg UpsertQueueEntryParams) (MatchmakingQueueEntry, error)
+	UpsertUserPresence(ctx context.Context, userID uuid.UUID) (UserPresence, error)
 }
 
 var _ Querier = (*Queries)(nil)
