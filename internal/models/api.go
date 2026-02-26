@@ -34,8 +34,8 @@ type LogoutRequest struct {
 }
 
 type AuthResponse struct {
-	User   UserAccount        `json:"user"`
-	Tokens TokenPairResponse  `json:"tokens"`
+	User   UserAccount       `json:"user"`
+	Tokens TokenPairResponse `json:"tokens"`
 }
 
 type TokenPairResponse struct {

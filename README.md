@@ -1,0 +1,84 @@
+# Neural Knight Backend (Go)
+
+Modular backend API for a chess application using:
+- `gin` for HTTP routing
+- `postgres` for persistence
+- `sqlc` for type-safe DB query code
+- JWT auth with refresh-token rotation
+- `swaggo/swag` for Swagger docs
+- Docker and Docker Compose for local runtime
+
+## Features
+
+- User account system
+- Login and register with JWT access + refresh tokens
+- Session refresh and logout/logout-all
+- User profile management
+- Elo ratings and leaderboard
+- Game creation and history
+- Game finish flow that updates Elo for both players
+- Player-only in-game chat
+
+## Project structure
+
+- `cmd/api`: application entrypoint
+- `internal/config`: configuration loading
+- `internal/database`: postgres connection setup
+- `internal/db`: generated `sqlc` code
+- `internal/repository`: transaction/store wrapper
+- `internal/service`: business logic (auth, users, games, chat, elo)
+- `internal/api/handlers`: HTTP handlers
+- `internal/api/routes`: API route registration
+- `internal/middleware`: JWT auth middleware
+- `sql/schema`: database schema for `sqlc`
+- `sql/queries`: SQL query files for `sqlc`
+- `migrations`: SQL migrations for DB bootstrap
+- `docs`: swagger docs package
+
+## Local development
+
+1. Start postgres + api:
+
+```bash
+docker compose up -d --build
+```
+
+2. API base URL:
+
+```text
+http://localhost:8080
+```
+
+3. Swagger UI:
+
+```text
+http://localhost:8080/swagger/index.html
+```
+
+## Running without Docker
+
+1. Start Postgres (or use docker compose postgres service).
+2. Copy `.env.example` to `.env` and adjust values.
+3. Run:
+
+```bash
+make tidy
+make sqlc
+make run
+```
+
+## Useful commands
+
+```bash
+make fmt
+make test
+make sqlc
+make swagger
+make build
+```
+
+## Notes
+
+- Initial schema is mounted into postgres via `docker-entrypoint-initdb.d`.
+- If you need to regenerate DB code, update files in `sql/queries` then run `make sqlc`.
+- If you update route annotations, regenerate swagger docs with `make swagger`.
