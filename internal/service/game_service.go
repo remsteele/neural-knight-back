@@ -178,7 +178,7 @@ func (s *GameService) MakeMove(ctx context.Context, requesterID, gameID uuid.UUI
 	)
 
 	err := s.store.ExecTx(ctx, func(qtx *db.Queries) error {
-		game, err := qtx.GetGameByID(ctx, gameID)
+		game, err := qtx.GetGameByIDForUpdate(ctx, gameID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return models.NewAPIError(http.StatusNotFound, "game_not_found", "game not found")
@@ -272,7 +272,7 @@ func (s *GameService) FinishGame(ctx context.Context, requesterID, gameID uuid.U
 	var finishedGame db.Game
 
 	err := s.store.ExecTx(ctx, func(qtx *db.Queries) error {
-		game, err := qtx.GetGameByID(ctx, gameID)
+		game, err := qtx.GetGameByIDForUpdate(ctx, gameID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return models.NewAPIError(http.StatusNotFound, "game_not_found", "game not found")
@@ -342,7 +342,7 @@ func (s *GameService) FinishGame(ctx context.Context, requesterID, gameID uuid.U
 func (s *GameService) AbortGame(ctx context.Context, requesterID, gameID uuid.UUID) (models.GameResponse, error) {
 	var abortedGame db.Game
 	err := s.store.ExecTx(ctx, func(qtx *db.Queries) error {
-		game, err := qtx.GetGameByID(ctx, gameID)
+		game, err := qtx.GetGameByIDForUpdate(ctx, gameID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return models.NewAPIError(http.StatusNotFound, "game_not_found", "game not found")

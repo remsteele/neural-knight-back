@@ -24,6 +24,7 @@ type Querier interface {
 	DeleteQueueEntryByUser(ctx context.Context, userID uuid.UUID) error
 	FinishGame(ctx context.Context, arg FinishGameParams) (Game, error)
 	GetGameByID(ctx context.Context, id uuid.UUID) (Game, error)
+	GetGameByIDForUpdate(ctx context.Context, id uuid.UUID) (Game, error)
 	GetGameHistoryByResult(ctx context.Context, arg GetGameHistoryByResultParams) ([]Game, error)
 	GetLastGameMove(ctx context.Context, gameID uuid.UUID) (GameMove, error)
 	GetQueueEntryByUser(ctx context.Context, userID uuid.UUID) (MatchmakingQueueEntry, error)

@@ -34,6 +34,13 @@ FROM games
 WHERE id = $1
 LIMIT 1;
 
+-- name: GetGameByIDForUpdate :one
+SELECT *
+FROM games
+WHERE id = $1
+LIMIT 1
+FOR UPDATE;
+
 -- name: ListGamesForUser :many
 SELECT *
 FROM games

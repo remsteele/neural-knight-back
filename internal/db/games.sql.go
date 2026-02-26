@@ -225,6 +225,42 @@ func (q *Queries) GetGameByID(ctx context.Context, id uuid.UUID) (Game, error) {
 	return i, err
 }
 
+const getGameByIDForUpdate = `-- name: GetGameByIDForUpdate :one
+SELECT id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated
+FROM games
+WHERE id = $1
+LIMIT 1
+FOR UPDATE
+`
+
+func (q *Queries) GetGameByIDForUpdate(ctx context.Context, id uuid.UUID) (Game, error) {
+	row := q.db.QueryRow(ctx, getGameByIDForUpdate, id)
+	var i Game
+	err := row.Scan(
+		&i.ID,
+		&i.WhiteUserID,
+		&i.BlackUserID,
+		&i.Status,
+		&i.Result,
+		&i.OpeningName,
+		&i.TimeControl,
+		&i.InitialFen,
+		&i.FinalFen,
+		&i.Pgn,
+		&i.WhiteEloBefore,
+		&i.BlackEloBefore,
+		&i.WhiteEloAfter,
+		&i.BlackEloAfter,
+		&i.WhiteEloDelta,
+		&i.BlackEloDelta,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.IsRated,
+	)
+	return i, err
+}
+
 const getGameHistoryByResult = `-- name: GetGameHistoryByResult :many
 SELECT id, white_user_id, black_user_id, status, result, opening_name, time_control, initial_fen, final_fen, pgn, white_elo_before, black_elo_before, white_elo_after, black_elo_after, white_elo_delta, black_elo_delta, created_at, started_at, ended_at, is_rated
 FROM games
