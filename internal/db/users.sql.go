@@ -116,6 +116,7 @@ SELECT
     u.id,
     u.username,
     p.display_name,
+    p.avatar_url,
     r.rating,
     r.games_played,
     r.wins,
@@ -138,6 +139,7 @@ type ListLeaderboardRow struct {
 	ID          uuid.UUID `db:"id" json:"id"`
 	Username    string    `db:"username" json:"username"`
 	DisplayName string    `db:"display_name" json:"display_name"`
+	AvatarUrl   string    `db:"avatar_url" json:"avatar_url"`
 	Rating      int32     `db:"rating" json:"rating"`
 	GamesPlayed int32     `db:"games_played" json:"games_played"`
 	Wins        int32     `db:"wins" json:"wins"`
@@ -158,6 +160,7 @@ func (q *Queries) ListLeaderboard(ctx context.Context, arg ListLeaderboardParams
 			&i.ID,
 			&i.Username,
 			&i.DisplayName,
+			&i.AvatarUrl,
 			&i.Rating,
 			&i.GamesPlayed,
 			&i.Wins,

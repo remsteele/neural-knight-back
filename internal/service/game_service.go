@@ -93,7 +93,10 @@ func (s *GameService) CreateGame(ctx context.Context, requesterID uuid.UUID, req
 		return models.GameResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_create_failed", "failed to create game")
 	}
 
-	return models.ToGameResponse(game), nil
+	response := models.ToGameResponse(game)
+	playerCache := make(map[uuid.UUID]*models.GamePlayerResponse, 2)
+	s.enrichGamePlayers(ctx, &response, playerCache)
+	return response, nil
 }
 
 func (s *GameService) GetGame(ctx context.Context, requesterID, gameID uuid.UUID) (models.GameResponse, error) {
@@ -114,7 +117,7 @@ func (s *GameService) GetGameState(ctx context.Context, requesterID, gameID uuid
 			return err
 		}
 
-		state, err = s.buildGameState(game, requesterID, moves, now)
+		state, err = s.buildGameState(ctx, game, requesterID, moves, now)
 		if err != nil {
 			return err
 		}
@@ -208,6 +211,7 @@ func (s *GameService) ListGames(ctx context.Context, requesterID uuid.UUID, limi
 	}
 
 	responses := make([]models.GameResponse, 0, len(games))
+	playerCache := make(map[uuid.UUID]*models.GamePlayerResponse, len(games)*2)
 	for _, game := range games {
 		if status == "finished" && game.Status != "finished" {
 			continue
@@ -215,7 +219,9 @@ func (s *GameService) ListGames(ctx context.Context, requesterID uuid.UUID, limi
 		if status == "aborted" && game.Status != "aborted" {
 			continue
 		}
-		responses = append(responses, models.ToGameResponse(game))
+		response := models.ToGameResponse(game)
+		s.enrichGamePlayers(ctx, &response, playerCache)
+		responses = append(responses, response)
 	}
 
 	return responses, nil
@@ -373,8 +379,12 @@ func (s *GameService) MakeMove(ctx context.Context, requesterID, gameID uuid.UUI
 		return models.MakeMoveResponse{}, models.NewAPIError(http.StatusInternalServerError, "move_failed", "failed to apply move")
 	}
 
+	gameResponse := models.ToGameResponse(updatedGame)
+	playerCache := make(map[uuid.UUID]*models.GamePlayerResponse, 2)
+	s.enrichGamePlayers(ctx, &gameResponse, playerCache)
+
 	return models.MakeMoveResponse{
-		Game:         models.ToGameResponse(updatedGame),
+		Game:         gameResponse,
 		Move:         models.ToGameMoveResponse(moveRow),
 		AutoFinished: autoFinished,
 	}, nil
@@ -459,7 +469,10 @@ func (s *GameService) FinishGame(ctx context.Context, requesterID, gameID uuid.U
 		return models.GameResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_finish_failed", "failed to finish game")
 	}
 
-	return models.ToGameResponse(finishedGame), nil
+	response := models.ToGameResponse(finishedGame)
+	playerCache := make(map[uuid.UUID]*models.GamePlayerResponse, 2)
+	s.enrichGamePlayers(ctx, &response, playerCache)
+	return response, nil
 }
 
 func (s *GameService) ResignGame(ctx context.Context, requesterID, gameID uuid.UUID) (models.GameResponse, error) {
@@ -522,7 +535,10 @@ func (s *GameService) ResignGame(ctx context.Context, requesterID, gameID uuid.U
 		return models.GameResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_resign_failed", "failed to resign game")
 	}
 
-	return models.ToGameResponse(finishedGame), nil
+	response := models.ToGameResponse(finishedGame)
+	playerCache := make(map[uuid.UUID]*models.GamePlayerResponse, 2)
+	s.enrichGamePlayers(ctx, &response, playerCache)
+	return response, nil
 }
 
 func (s *GameService) AbortGame(ctx context.Context, requesterID, gameID uuid.UUID) (models.GameResponse, error) {
@@ -556,7 +572,10 @@ func (s *GameService) AbortGame(ctx context.Context, requesterID, gameID uuid.UU
 		return models.GameResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_abort_failed", "failed to abort game")
 	}
 
-	return models.ToGameResponse(abortedGame), nil
+	response := models.ToGameResponse(abortedGame)
+	playerCache := make(map[uuid.UUID]*models.GamePlayerResponse, 2)
+	s.enrichGamePlayers(ctx, &response, playerCache)
+	return response, nil
 }
 
 func (s *GameService) loadGameSyncSnapshot(ctx context.Context, requesterID, gameID uuid.UUID, sincePly int32) (models.GameStateResponse, []models.GameMoveResponse, int32, error) {
@@ -573,7 +592,7 @@ func (s *GameService) loadGameSyncSnapshot(ctx context.Context, requesterID, gam
 			return err
 		}
 
-		state, err = s.buildGameState(game, requesterID, moves, now)
+		state, err = s.buildGameState(ctx, game, requesterID, moves, now)
 		if err != nil {
 			return err
 		}
@@ -702,7 +721,7 @@ func (s *GameService) maybeFinalizeTimeoutLockedGameTx(ctx context.Context, qtx 
 	return finishedGame, nil
 }
 
-func (s *GameService) buildGameState(game db.Game, requesterID uuid.UUID, moves []db.GameMove, now time.Time) (models.GameStateResponse, error) {
+func (s *GameService) buildGameState(ctx context.Context, game db.Game, requesterID uuid.UUID, moves []db.GameMove, now time.Time) (models.GameStateResponse, error) {
 	engineGame, err := s.validator.RebuildGame(game.InitialFen, moves)
 	if err != nil {
 		return models.GameStateResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_state_corrupt", "stored game state is invalid")
@@ -714,6 +733,8 @@ func (s *GameService) buildGameState(game db.Game, requesterID uuid.UUID, moves 
 	responseGame := models.ToGameResponse(game)
 	responseGame.WhiteTimeLeftMs = whiteTimeLeft
 	responseGame.BlackTimeLeftMs = blackTimeLeft
+	playerCache := make(map[uuid.UUID]*models.GamePlayerResponse, 2)
+	s.enrichGamePlayers(ctx, &responseGame, playerCache)
 
 	myColor := "black"
 	if requesterID == game.WhiteUserID {
@@ -747,6 +768,48 @@ func (s *GameService) buildGameState(game db.Game, requesterID uuid.UUID, moves 
 		ServerNow:       now,
 		TimeoutBy:       timeoutBy,
 	}, nil
+}
+
+func (s *GameService) enrichGamePlayers(ctx context.Context, game *models.GameResponse, cache map[uuid.UUID]*models.GamePlayerResponse) {
+	if game == nil {
+		return
+	}
+
+	game.WhitePlayer = s.loadGamePlayerSnapshot(ctx, game.WhiteUserID, cache)
+	game.BlackPlayer = s.loadGamePlayerSnapshot(ctx, game.BlackUserID, cache)
+}
+
+func (s *GameService) loadGamePlayerSnapshot(ctx context.Context, userID uuid.UUID, cache map[uuid.UUID]*models.GamePlayerResponse) *models.GamePlayerResponse {
+	if snapshot, ok := cache[userID]; ok {
+		return snapshot
+	}
+
+	queries := s.store.Queries()
+	user, err := queries.GetUserByID(ctx, userID)
+	if err != nil {
+		cache[userID] = nil
+		return nil
+	}
+
+	profile, err := queries.GetUserProfile(ctx, userID)
+	if err != nil {
+		cache[userID] = nil
+		return nil
+	}
+
+	snapshot := &models.GamePlayerResponse{
+		ID:          user.ID,
+		Username:    user.Username,
+		DisplayName: profile.DisplayName,
+		AvatarURL:   profile.AvatarUrl,
+	}
+
+	if rating, err := queries.GetUserRating(ctx, userID); err == nil {
+		snapshot.Rating = rating.Rating
+	}
+
+	cache[userID] = snapshot
+	return snapshot
 }
 
 func currentClockState(game db.Game, turn chess.Color, now time.Time) (whiteTimeLeft int64, blackTimeLeft int64, timeoutBy string) {

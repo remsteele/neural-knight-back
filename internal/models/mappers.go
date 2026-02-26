@@ -57,12 +57,14 @@ func ToGameResponse(game db.Game) GameResponse {
 
 func ToChatMessageResponse(row db.ListGameChatMessagesRow) ChatMessageResponse {
 	return ChatMessageResponse{
-		ID:        row.ID,
-		GameID:    row.GameID,
-		UserID:    row.UserID,
-		Username:  row.Username,
-		Message:   row.Message,
-		CreatedAt: util.TimeFromPG(row.CreatedAt),
+		ID:          row.ID,
+		GameID:      row.GameID,
+		UserID:      row.UserID,
+		Username:    row.Username,
+		DisplayName: row.DisplayName,
+		AvatarURL:   row.AvatarUrl,
+		Message:     row.Message,
+		CreatedAt:   util.TimeFromPG(row.CreatedAt),
 	}
 }
 

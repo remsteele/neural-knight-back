@@ -105,6 +105,7 @@ func (s *UserService) Leaderboard(ctx context.Context, limit, offset int32) ([]m
 			UserID:      row.ID,
 			Username:    row.Username,
 			DisplayName: row.DisplayName,
+			AvatarURL:   row.AvatarUrl,
 			Rating:      row.Rating,
 			GamesPlayed: row.GamesPlayed,
 			Wins:        row.Wins,

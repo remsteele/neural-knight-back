@@ -35,6 +35,7 @@ SELECT
     u.id,
     u.username,
     p.display_name,
+    p.avatar_url,
     r.rating,
     r.games_played,
     r.wins,

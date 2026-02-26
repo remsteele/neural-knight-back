@@ -46,9 +46,12 @@ SELECT gc.id,
        gc.user_id,
        gc.message,
        gc.created_at,
-       u.username
+       u.username,
+       p.display_name,
+       p.avatar_url
 FROM game_chats gc
 INNER JOIN users u ON u.id = gc.user_id
+INNER JOIN user_profiles p ON p.user_id = gc.user_id
 WHERE gc.game_id = $1
 ORDER BY gc.created_at DESC
 LIMIT $2 OFFSET $3
@@ -61,12 +64,14 @@ type ListGameChatMessagesParams struct {
 }
 
 type ListGameChatMessagesRow struct {
-	ID        uuid.UUID          `db:"id" json:"id"`
-	GameID    uuid.UUID          `db:"game_id" json:"game_id"`
-	UserID    uuid.UUID          `db:"user_id" json:"user_id"`
-	Message   string             `db:"message" json:"message"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	Username  string             `db:"username" json:"username"`
+	ID          uuid.UUID          `db:"id" json:"id"`
+	GameID      uuid.UUID          `db:"game_id" json:"game_id"`
+	UserID      uuid.UUID          `db:"user_id" json:"user_id"`
+	Message     string             `db:"message" json:"message"`
+	CreatedAt   pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	Username    string             `db:"username" json:"username"`
+	DisplayName string             `db:"display_name" json:"display_name"`
+	AvatarUrl   string             `db:"avatar_url" json:"avatar_url"`
 }
 
 func (q *Queries) ListGameChatMessages(ctx context.Context, arg ListGameChatMessagesParams) ([]ListGameChatMessagesRow, error) {
@@ -85,6 +90,8 @@ func (q *Queries) ListGameChatMessages(ctx context.Context, arg ListGameChatMess
 			&i.Message,
 			&i.CreatedAt,
 			&i.Username,
+			&i.DisplayName,
+			&i.AvatarUrl,
 		); err != nil {
 			return nil, err
 		}

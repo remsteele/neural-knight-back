@@ -154,6 +154,8 @@ func (s *QueueService) JoinQueue(ctx context.Context, requesterID uuid.UUID, req
 
 	if createdGame != nil {
 		gameResponse := models.ToGameResponse(*createdGame)
+		playerCache := make(map[uuid.UUID]*models.GamePlayerResponse, 2)
+		s.gameService.enrichGamePlayers(ctx, &gameResponse, playerCache)
 		return models.QueueJoinResponse{
 			Status: "matched",
 			Game:   &gameResponse,

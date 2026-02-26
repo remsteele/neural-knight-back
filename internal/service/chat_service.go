@@ -48,14 +48,20 @@ func (s *ChatService) PostMessage(ctx context.Context, requesterID, gameID uuid.
 	if err != nil {
 		return models.ChatMessageResponse{}, models.NewAPIError(http.StatusInternalServerError, "chat_post_failed", "failed to load chat user")
 	}
+	profile, err := queries.GetUserProfile(ctx, requesterID)
+	if err != nil {
+		return models.ChatMessageResponse{}, models.NewAPIError(http.StatusInternalServerError, "chat_post_failed", "failed to load chat profile")
+	}
 
 	return models.ChatMessageResponse{
-		ID:        created.ID,
-		GameID:    created.GameID,
-		UserID:    created.UserID,
-		Username:  user.Username,
-		Message:   created.Message,
-		CreatedAt: created.CreatedAt.Time.UTC(),
+		ID:          created.ID,
+		GameID:      created.GameID,
+		UserID:      created.UserID,
+		Username:    user.Username,
+		DisplayName: profile.DisplayName,
+		AvatarURL:   profile.AvatarUrl,
+		Message:     created.Message,
+		CreatedAt:   created.CreatedAt.Time.UTC(),
 	}, nil
 }
 
