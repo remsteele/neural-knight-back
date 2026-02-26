@@ -14,14 +14,20 @@ type Querier interface {
 	AbortGame(ctx context.Context, id uuid.UUID) (Game, error)
 	CreateGame(ctx context.Context, arg CreateGameParams) (Game, error)
 	CreateGameChatMessage(ctx context.Context, arg CreateGameChatMessageParams) (GameChat, error)
+	CreateGameMove(ctx context.Context, arg CreateGameMoveParams) (GameMove, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (AuthRefreshToken, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateUserProfile(ctx context.Context, arg CreateUserProfileParams) (UserProfile, error)
 	CreateUserRating(ctx context.Context, userID uuid.UUID) (UserRating, error)
 	DeleteExpiredRefreshTokens(ctx context.Context) error
+	DeleteQueueEntryByID(ctx context.Context, id uuid.UUID) error
+	DeleteQueueEntryByUser(ctx context.Context, userID uuid.UUID) error
 	FinishGame(ctx context.Context, arg FinishGameParams) (Game, error)
 	GetGameByID(ctx context.Context, id uuid.UUID) (Game, error)
 	GetGameHistoryByResult(ctx context.Context, arg GetGameHistoryByResultParams) ([]Game, error)
+	GetLastGameMove(ctx context.Context, gameID uuid.UUID) (GameMove, error)
+	GetQueueEntryByUser(ctx context.Context, userID uuid.UUID) (MatchmakingQueueEntry, error)
+	GetQueueEntryByUserForUpdate(ctx context.Context, userID uuid.UUID) (MatchmakingQueueEntry, error)
 	GetRefreshTokenByID(ctx context.Context, tokenID uuid.UUID) (AuthRefreshToken, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
@@ -31,13 +37,17 @@ type Querier interface {
 	IsGameParticipant(ctx context.Context, arg IsGameParticipantParams) (bool, error)
 	ListActiveGamesForUser(ctx context.Context, arg ListActiveGamesForUserParams) ([]Game, error)
 	ListGameChatMessages(ctx context.Context, arg ListGameChatMessagesParams) ([]ListGameChatMessagesRow, error)
+	ListGameMoves(ctx context.Context, gameID uuid.UUID) ([]GameMove, error)
 	ListGamesForUser(ctx context.Context, arg ListGamesForUserParams) ([]Game, error)
 	ListLeaderboard(ctx context.Context, arg ListLeaderboardParams) ([]ListLeaderboardRow, error)
+	ListQueueCandidatesByTimeControlForUpdate(ctx context.Context, arg ListQueueCandidatesByTimeControlForUpdateParams) ([]ListQueueCandidatesByTimeControlForUpdateRow, error)
 	RevokeAllRefreshTokensForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeRefreshTokenByID(ctx context.Context, tokenID uuid.UUID) error
+	UpdateGamePosition(ctx context.Context, arg UpdateGamePositionParams) (Game, error)
 	UpdateUserLastLogin(ctx context.Context, id uuid.UUID) error
 	UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) (UserProfile, error)
 	UpdateUserRating(ctx context.Context, arg UpdateUserRatingParams) (UserRating, error)
+	UpsertQueueEntry(ctx context.Context, arg UpsertQueueEntryParams) (MatchmakingQueueEntry, error)
 }
 
 var _ Querier = (*Queries)(nil)

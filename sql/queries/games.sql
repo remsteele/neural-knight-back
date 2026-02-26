@@ -6,6 +6,8 @@ INSERT INTO games (
     time_control,
     opening_name,
     initial_fen,
+    final_fen,
+    is_rated,
     white_elo_before,
     black_elo_before,
     white_elo_after,
@@ -17,10 +19,12 @@ INSERT INTO games (
     $3,
     $4,
     $5,
+    $5,
     $6,
     $7,
-    $6,
-    $7
+    $8,
+    $7,
+    $8
 )
 RETURNING *;
 
@@ -44,6 +48,13 @@ WHERE (white_user_id = $1 OR black_user_id = $1)
   AND status IN ('pending', 'in_progress')
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3;
+
+-- name: UpdateGamePosition :one
+UPDATE games
+SET final_fen = $2,
+    pgn = $3
+WHERE id = $1
+RETURNING *;
 
 -- name: FinishGame :one
 UPDATE games

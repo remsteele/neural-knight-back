@@ -39,6 +39,7 @@ type Game struct {
 	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	StartedAt      pgtype.Timestamptz `db:"started_at" json:"started_at"`
 	EndedAt        pgtype.Timestamptz `db:"ended_at" json:"ended_at"`
+	IsRated        bool               `db:"is_rated" json:"is_rated"`
 }
 
 type GameChat struct {
@@ -47,6 +48,26 @@ type GameChat struct {
 	UserID    uuid.UUID          `db:"user_id" json:"user_id"`
 	Message   string             `db:"message" json:"message"`
 	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+type GameMove struct {
+	ID           uuid.UUID          `db:"id" json:"id"`
+	GameID       uuid.UUID          `db:"game_id" json:"game_id"`
+	Ply          int32              `db:"ply" json:"ply"`
+	PlayerUserID uuid.UUID          `db:"player_user_id" json:"player_user_id"`
+	MoveUci      string             `db:"move_uci" json:"move_uci"`
+	MoveSan      string             `db:"move_san" json:"move_san"`
+	FenAfter     string             `db:"fen_after" json:"fen_after"`
+	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
+type MatchmakingQueueEntry struct {
+	ID               uuid.UUID          `db:"id" json:"id"`
+	UserID           uuid.UUID          `db:"user_id" json:"user_id"`
+	RatingPreference string             `db:"rating_preference" json:"rating_preference"`
+	TimeControl      string             `db:"time_control" json:"time_control"`
+	CreatedAt        pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type User struct {
