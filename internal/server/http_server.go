@@ -12,10 +12,11 @@ import (
 	"github.com/remington/neural-knight-back/internal/middleware"
 )
 
-func NewRouter(jwtManager *auth.JWTManager, handler *handlers.Handler) *gin.Engine {
+func NewRouter(jwtManager *auth.JWTManager, handler *handlers.Handler, corsAllowedOrigins []string) *gin.Engine {
 	router := gin.New()
 	router.Use(gin.Logger())
 	router.Use(gin.Recovery())
+	router.Use(middleware.CORS(corsAllowedOrigins))
 
 	routes.Register(router, handler, middleware.AuthRequired(jwtManager))
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerfiles.Handler))

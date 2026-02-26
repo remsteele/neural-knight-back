@@ -46,7 +46,7 @@ func main() {
 	jwtManager := auth.NewJWTManager(cfg.JWTSecret, cfg.JWTIssuer, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
 	services := service.NewServices(store, jwtManager, cfg.BcryptCost)
 	handler := handlers.New(services)
-	router := server.NewRouter(jwtManager, handler)
+	router := server.NewRouter(jwtManager, handler, cfg.CORSAllowedOrigins)
 
 	httpServer := &http.Server{
 		Addr:              fmt.Sprintf(":%s", cfg.HTTPPort),

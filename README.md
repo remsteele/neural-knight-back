@@ -65,6 +65,7 @@ http://localhost:8080/swagger/index.html
 
 1. Start Postgres (or use docker compose postgres service).
 2. Copy `.env.example` to `.env` and adjust values.
+   Set `CORS_ALLOWED_ORIGINS` to your frontend origin(s), comma-separated.
 3. Run:
 
 ```bash
@@ -88,3 +89,4 @@ make build
 - Initial schema is mounted into postgres via `docker-entrypoint-initdb.d`.
 - If you need to regenerate DB code, update files in `sql/queries` then run `make sqlc`.
 - If you update route annotations, regenerate swagger docs with `make swagger`.
+- Browser clients require CORS preflight; configure `CORS_ALLOWED_ORIGINS` for your frontend hosts.
