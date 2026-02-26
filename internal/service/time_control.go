@@ -28,6 +28,30 @@ func ParseTimeControl(raw string) (TimeControlSpec, error) {
 		trimmed = defaultTimeControlRaw
 	}
 
+	normalized := strings.ToLower(strings.TrimSpace(trimmed))
+	switch normalized {
+	case "bullet":
+		return buildTimeControlSpec("bullet", 1, 0), nil
+	case "blitz":
+		return buildTimeControlSpec("blitz", 3, 0), nil
+	case "rapid":
+		return buildTimeControlSpec("rapid", 10, 0), nil
+	case "classical":
+		return buildTimeControlSpec("classical", 30, 0), nil
+	}
+
+	normalized = strings.ReplaceAll(normalized, " ", "")
+	normalized = strings.ReplaceAll(normalized, "|", "+")
+	normalized = strings.ReplaceAll(normalized, "/", "+")
+
+	if strings.Count(normalized, "-") == 1 && strings.IndexFunc(normalized, unicode.IsLetter) == -1 {
+		normalized = strings.ReplaceAll(normalized, "-", "+")
+	} else {
+		normalized = strings.ReplaceAll(normalized, "-", "_")
+	}
+
+	trimmed = normalized
+
 	if strings.Contains(trimmed, "+") {
 		return parsePlusTimeControl(trimmed)
 	}

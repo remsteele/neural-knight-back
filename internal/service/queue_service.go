@@ -18,11 +18,15 @@ import (
 const similarRatingMaxGap = int32(200)
 
 type QueueService struct {
-	store *repository.Store
+	store       *repository.Store
+	gameService *GameService
 }
 
-func NewQueueService(store *repository.Store) *QueueService {
-	return &QueueService{store: store}
+func NewQueueService(store *repository.Store, gameService *GameService) *QueueService {
+	return &QueueService{
+		store:       store,
+		gameService: gameService,
+	}
 }
 
 func (s *QueueService) JoinQueue(ctx context.Context, requesterID uuid.UUID, req models.JoinQueueRequest) (models.QueueJoinResponse, error) {
@@ -39,6 +43,10 @@ func (s *QueueService) JoinQueue(ctx context.Context, requesterID uuid.UUID, req
 	)
 
 	err = s.store.ExecTx(ctx, func(qtx *db.Queries) error {
+		if err := s.gameService.settleTimedOutGamesForUserTx(ctx, qtx, requesterID); err != nil {
+			return fmt.Errorf("settle requester timed out games: %w", err)
+		}
+
 		activeGames, err := qtx.ListActiveGamesForUser(ctx, db.ListActiveGamesForUserParams{
 			WhiteUserID: requesterID,
 			Limit:       1,
@@ -74,6 +82,10 @@ func (s *QueueService) JoinQueue(ctx context.Context, requesterID uuid.UUID, req
 		}
 
 		for _, candidate := range candidates {
+			if err := s.gameService.settleTimedOutGamesForUserTx(ctx, qtx, candidate.UserID); err != nil {
+				return fmt.Errorf("settle candidate timed out games: %w", err)
+			}
+
 			candidateActive, err := qtx.ListActiveGamesForUser(ctx, db.ListActiveGamesForUserParams{
 				WhiteUserID: candidate.UserID,
 				Limit:       1,

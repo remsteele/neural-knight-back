@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -143,6 +145,9 @@ func (h *Handler) SyncGame(c *gin.Context) {
 
 	response, err := h.services.Game.SyncGame(c.Request.Context(), userID, gameID, sincePly, waitMs)
 	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return
+		}
 		respondError(c, err)
 		return
 	}

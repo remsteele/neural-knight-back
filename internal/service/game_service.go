@@ -97,56 +97,30 @@ func (s *GameService) CreateGame(ctx context.Context, requesterID uuid.UUID, req
 }
 
 func (s *GameService) GetGame(ctx context.Context, requesterID, gameID uuid.UUID) (models.GameResponse, error) {
-	queries := s.store.Queries()
-	game, err := queries.GetGameByID(ctx, gameID)
+	state, err := s.GetGameState(ctx, requesterID, gameID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return models.GameResponse{}, models.NewAPIError(http.StatusNotFound, "game_not_found", "game not found")
-		}
-		return models.GameResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_load_failed", "failed to load game")
-	}
-
-	if err := ensureGameParticipant(game, requesterID); err != nil {
 		return models.GameResponse{}, err
-	}
-
-	moves, err := queries.ListGameMoves(ctx, gameID)
-	if err != nil {
-		return models.GameResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_load_failed", "failed to load game moves")
-	}
-
-	state, err := s.buildGameState(game, requesterID, moves, time.Now().UTC())
-	if err != nil {
-		var apiErr *models.APIError
-		if errors.As(err, &apiErr) {
-			return models.GameResponse{}, apiErr
-		}
-		return models.GameResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_state_failed", "failed to build game state")
 	}
 
 	return state.Game, nil
 }
 
 func (s *GameService) GetGameState(ctx context.Context, requesterID, gameID uuid.UUID) (models.GameStateResponse, error) {
-	queries := s.store.Queries()
-	game, err := queries.GetGameByID(ctx, gameID)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return models.GameStateResponse{}, models.NewAPIError(http.StatusNotFound, "game_not_found", "game not found")
+	var state models.GameStateResponse
+	err := s.store.ExecTx(ctx, func(qtx *db.Queries) error {
+		now := time.Now().UTC()
+		game, moves, err := s.loadAndMaybeFinalizeGameTx(ctx, qtx, requesterID, gameID, now)
+		if err != nil {
+			return err
 		}
-		return models.GameStateResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_load_failed", "failed to load game")
-	}
 
-	if err := ensureGameParticipant(game, requesterID); err != nil {
-		return models.GameStateResponse{}, err
-	}
+		state, err = s.buildGameState(game, requesterID, moves, now)
+		if err != nil {
+			return err
+		}
 
-	moves, err := queries.ListGameMoves(ctx, gameID)
-	if err != nil {
-		return models.GameStateResponse{}, models.NewAPIError(http.StatusInternalServerError, "game_load_failed", "failed to load game moves")
-	}
-
-	state, err := s.buildGameState(game, requesterID, moves, time.Now().UTC())
+		return nil
+	})
 	if err != nil {
 		var apiErr *models.APIError
 		if errors.As(err, &apiErr) {
@@ -187,13 +161,21 @@ func (s *GameService) SyncGame(ctx context.Context, requesterID, gameID uuid.UUI
 
 		select {
 		case <-ctx.Done():
-			return models.GameSyncResponse{}, models.NewAPIError(http.StatusRequestTimeout, "sync_cancelled", "sync request was cancelled")
+			return models.GameSyncResponse{}, ctx.Err()
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
 }
 
 func (s *GameService) ListGames(ctx context.Context, requesterID uuid.UUID, limit, offset int32, status, result string) ([]models.GameResponse, error) {
+	if err := s.settleTimedOutGamesForUser(ctx, requesterID); err != nil {
+		var apiErr *models.APIError
+		if errors.As(err, &apiErr) {
+			return nil, apiErr
+		}
+		return nil, models.NewAPIError(http.StatusInternalServerError, "games_load_failed", "failed to update game state")
+	}
+
 	queries := s.store.Queries()
 	var (
 		games []db.Game
@@ -578,25 +560,35 @@ func (s *GameService) AbortGame(ctx context.Context, requesterID, gameID uuid.UU
 }
 
 func (s *GameService) loadGameSyncSnapshot(ctx context.Context, requesterID, gameID uuid.UUID, sincePly int32) (models.GameStateResponse, []models.GameMoveResponse, int32, error) {
-	queries := s.store.Queries()
-	game, err := queries.GetGameByID(ctx, gameID)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return models.GameStateResponse{}, nil, 0, models.NewAPIError(http.StatusNotFound, "game_not_found", "game not found")
+	var (
+		state       models.GameStateResponse
+		moveUpdates []models.GameMoveResponse
+		latestPly   int32
+	)
+
+	err := s.store.ExecTx(ctx, func(qtx *db.Queries) error {
+		now := time.Now().UTC()
+		game, moves, err := s.loadAndMaybeFinalizeGameTx(ctx, qtx, requesterID, gameID, now)
+		if err != nil {
+			return err
 		}
-		return models.GameStateResponse{}, nil, 0, models.NewAPIError(http.StatusInternalServerError, "game_load_failed", "failed to load game")
-	}
 
-	if err := ensureGameParticipant(game, requesterID); err != nil {
-		return models.GameStateResponse{}, nil, 0, err
-	}
+		state, err = s.buildGameState(game, requesterID, moves, now)
+		if err != nil {
+			return err
+		}
 
-	moves, err := queries.ListGameMoves(ctx, gameID)
-	if err != nil {
-		return models.GameStateResponse{}, nil, 0, models.NewAPIError(http.StatusInternalServerError, "game_load_failed", "failed to load game moves")
-	}
+		latestPly = int32(len(moves))
+		moveUpdates = make([]models.GameMoveResponse, 0, len(moves))
+		for _, move := range moves {
+			if move.Ply <= sincePly {
+				continue
+			}
+			moveUpdates = append(moveUpdates, models.ToGameMoveResponse(move))
+		}
 
-	state, err := s.buildGameState(game, requesterID, moves, time.Now().UTC())
+		return nil
+	})
 	if err != nil {
 		var apiErr *models.APIError
 		if errors.As(err, &apiErr) {
@@ -605,16 +597,109 @@ func (s *GameService) loadGameSyncSnapshot(ctx context.Context, requesterID, gam
 		return models.GameStateResponse{}, nil, 0, models.NewAPIError(http.StatusInternalServerError, "game_state_failed", "failed to build game state")
 	}
 
-	latestPly := int32(len(moves))
-	moveUpdates := make([]models.GameMoveResponse, 0)
-	for _, move := range moves {
-		if move.Ply <= sincePly {
-			continue
-		}
-		moveUpdates = append(moveUpdates, models.ToGameMoveResponse(move))
+	return state, moveUpdates, latestPly, nil
+}
+
+func (s *GameService) settleTimedOutGamesForUser(ctx context.Context, requesterID uuid.UUID) error {
+	return s.store.ExecTx(ctx, func(qtx *db.Queries) error {
+		return s.settleTimedOutGamesForUserTx(ctx, qtx, requesterID)
+	})
+}
+
+func (s *GameService) settleTimedOutGamesForUserTx(ctx context.Context, qtx *db.Queries, requesterID uuid.UUID) error {
+	activeGames, err := qtx.ListActiveGamesForUser(ctx, db.ListActiveGamesForUserParams{
+		WhiteUserID: requesterID,
+		Limit:       200,
+		Offset:      0,
+	})
+	if err != nil {
+		return fmt.Errorf("list active games for timeout settle: %w", err)
 	}
 
-	return state, moveUpdates, latestPly, nil
+	now := time.Now().UTC()
+	for _, activeGame := range activeGames {
+		lockedGame, err := qtx.GetGameByIDForUpdate(ctx, activeGame.ID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			return fmt.Errorf("lock game for timeout settle: %w", err)
+		}
+
+		moves, err := qtx.ListGameMoves(ctx, lockedGame.ID)
+		if err != nil {
+			return fmt.Errorf("list game moves for timeout settle: %w", err)
+		}
+
+		if _, err := s.maybeFinalizeTimeoutLockedGameTx(ctx, qtx, lockedGame, moves, now); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (s *GameService) loadAndMaybeFinalizeGameTx(ctx context.Context, qtx *db.Queries, requesterID, gameID uuid.UUID, now time.Time) (db.Game, []db.GameMove, error) {
+	game, err := qtx.GetGameByIDForUpdate(ctx, gameID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return db.Game{}, nil, models.NewAPIError(http.StatusNotFound, "game_not_found", "game not found")
+		}
+		return db.Game{}, nil, fmt.Errorf("get game for update: %w", err)
+	}
+
+	if err := ensureGameParticipant(game, requesterID); err != nil {
+		return db.Game{}, nil, err
+	}
+
+	moves, err := qtx.ListGameMoves(ctx, gameID)
+	if err != nil {
+		return db.Game{}, nil, fmt.Errorf("list game moves: %w", err)
+	}
+
+	game, err = s.maybeFinalizeTimeoutLockedGameTx(ctx, qtx, game, moves, now)
+	if err != nil {
+		return db.Game{}, nil, err
+	}
+
+	return game, moves, nil
+}
+
+func (s *GameService) maybeFinalizeTimeoutLockedGameTx(ctx context.Context, qtx *db.Queries, game db.Game, moves []db.GameMove, now time.Time) (db.Game, error) {
+	if !isActiveGameStatus(game.Status) {
+		return game, nil
+	}
+
+	engineGame, err := s.validator.RebuildGame(game.InitialFen, moves)
+	if err != nil {
+		return db.Game{}, models.NewAPIError(http.StatusInternalServerError, "game_state_corrupt", "stored game state is invalid")
+	}
+
+	whiteTimeLeft, blackTimeLeft, timeoutBy := currentClockState(game, engineGame.Position().Turn(), now)
+	if timeoutBy == "" {
+		return game, nil
+	}
+
+	result, err := timeoutResult(timeoutBy)
+	if err != nil {
+		return db.Game{}, err
+	}
+
+	finishedGame, err := s.finishGameTx(
+		ctx,
+		qtx,
+		game,
+		result,
+		engineGame.Position().String(),
+		strings.TrimSpace(engineGame.String()),
+		whiteTimeLeft,
+		blackTimeLeft,
+	)
+	if err != nil {
+		return db.Game{}, err
+	}
+
+	return finishedGame, nil
 }
 
 func (s *GameService) buildGameState(game db.Game, requesterID uuid.UUID, moves []db.GameMove, now time.Time) (models.GameStateResponse, error) {

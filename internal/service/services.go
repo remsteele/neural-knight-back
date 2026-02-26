@@ -15,12 +15,13 @@ type Services struct {
 
 func NewServices(store *repository.Store, jwtManager *auth.JWTManager, bcryptCost int) *Services {
 	validator := NewChessValidator()
+	gameService := NewGameService(store, validator)
 
 	return &Services{
 		Auth:  NewAuthService(store, jwtManager, bcryptCost),
 		User:  NewUserService(store),
-		Game:  NewGameService(store, validator),
+		Game:  gameService,
 		Chat:  NewChatService(store),
-		Queue: NewQueueService(store),
+		Queue: NewQueueService(store, gameService),
 	}
 }
